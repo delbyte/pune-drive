@@ -3,6 +3,8 @@ import sys,math,gzip,struct,json,heapq,os,shutil,zlib,numpy as np,shapely,pyarro
 from shapely import STRtree
 from multiprocessing import Pool
 from common import *
+import plots
+from landmarks import MARKS,ADD
 W,OUT=sys.argv[1],sys.argv[2]
 def loc(g): return shapely.transform(g,lambda p:np.c_[(p[:,0]/360*C-OX)*K,(OY-np.log(np.tan(np.pi/4+np.radians(p[:,1])/2))*C/(2*np.pi))*K])
 def tbl(n,cols): t=pq.read_table(f'{W}/{n}.parquet',columns=['geometry']+cols); return loc(shapely.from_wkb(t['geometry'].to_numpy(zero_copy_only=False))),{c:t[c].to_pylist() for c in cols}
@@ -119,13 +121,24 @@ def seg(p,d):
   return np.c_[np.interp(s,L,p[:,0]),np.interp(s,L,p[:,1])]
 
 def rnd(*k): return (zlib.crc32(repr(k).encode())&0xffffff)/0xffffff
+# Height estimates checked against 3,038 Pune buildings with a mapped floor count: raw estimate -> height of the roof slab
+def slab(e): return float(np.interp(e,[0,2.5,5.5,8,11.8,21.5,30.9,46,76,120],[0,2.8,6,9,13.5,21,30,48,84,131]))
+def tagged(h,fl,e): # (height in m, floors) from map tags; tags typed in feet, or floors typed as metres, are common here
+  R=slab(e) if e>2 else 0;ok=lambda v:not R or .6<=v/R<=1.7
+  if fl and (fl>45 or (R>=7.5 and fl==1) or (R>9 and R>fl*9)):fl=None
+  if fl:return (h,None) if h and 2.4<=h/fl<=5.5 else (None,fl)
+  if h:
+    if h<130 and ok(h):return h,None
+    if R and h<=40 and ok(h*3):return None,round(h)
+    if R and ok(h*.305):return h*.305,None
+  return None,None
 def job(a):
-  cx,cz,B,R,PL,WT,TR=a; x0,z0=LX0+cx*S,LZ0+cz*S; from rasterio.features import rasterize; from rasterio.transform import from_origin; from scipy import ndimage
+  cx,cz,B,R,PL,WT,TR,MD,WL,GA=a; x0,z0=LX0+cx*S,LZ0+cz*S; from rasterio.features import rasterize; from rasterio.transform import from_origin; from scipy import ndimage
   buf=bytearray(); q=lambda v:int(np.clip(round(v*10),-32768,32767)); lines=[(shapely.linestrings(e['p']),e) for e in R if e['c']<9]
   drv=[(l,e) for l,e in lines if e['y'] is None or e['c']<8]
   cor=[shapely.buffer(l,e['w']/2+(.8 if e['c']<5 else .2),cap_style='flat',quad_segs=2) for l,e in drv]; ct=STRtree(cor) if cor else None
   bs=[]
-  for g,h,fl,cls in B:
+  for g,h,fl,cls,mk,sd in B:
     g=shapely.simplify(shapely.make_valid(g),.45)
     if ct is not None:
       ii=ct.query(g,predicate='intersects')
@@ -137,7 +150,7 @@ def job(a):
     if g.area<9:continue
     g=shapely.simplify(shapely.Polygon(g.exterior),.35)
     if g.is_empty or not g.is_valid or len(g.exterior.coords)>250:continue
-    bs.append((shapely.orient_polygons(g),h,fl,cls))
+    bs.append((shapely.orient_polygons(g),h,fl,cls,mk,sd))
   n=290; T=from_origin(0,0,1,1)
   occ=np.zeros((n,n),'u1')
   if bs:
@@ -145,12 +158,14 @@ def job(a):
     hh=np.asarray(HGT[cz*n:(cz+1)*n,cx*n:(cx+1)*n]).astype('f4')/2; occ=(lab>0).astype('u1'); idx=np.arange(1,len(bs)+1)
     m=lab>0; o=np.argsort(lab[m],kind='stable');la=lab[m][o];va=hh[m][o];st=np.searchsorted(la,idx);en=np.searchsorted(la,idx,'right')
   out=[]
-  for i,(g,h,fl,cls) in enumerate(bs):
+  for i,(g,h,fl,cls,mk,sd) in enumerate(bs):
     A=g.area;r=rnd(round(g.centroid.x),round(g.centroid.y));v=va[st[i]:en[i]];v=v[v>1.5]
     e=float(np.percentile(v,75)) if len(v) else 0
-    if h and h<130 and not(fl and h/fl>6):H=h
-    elif fl and fl<45:H=fl*3.1+.6
-    elif e>2:H=e*(1.12 if e>18 else 1)                 # dataset is known to run low on towers
+    h,fl=tagged(h,fl,e)
+    if mk:H=mk[0]
+    elif h:H=h
+    elif fl:H=fl*3.+.9
+    elif e>2:H=slab(e)+.9
     else:H=3.2+(r*1.5 if A<60 else r*6)
     H=max(2.8,min(H,130)); el=math.sqrt(A)
     if A<25:H=min(H,4)
@@ -161,8 +176,12 @@ def job(a):
     elif H>9.5:s=1
     elif A<45 and H<5:s=5
     else:s=0
-    if s in(0,1,2,3):H=max(1,round(H/3.2))*3.2+(.9 if s else .5)
-    out.append((H*A**.5,g,H,s,int(r*255)))
+    if s in(0,1,2,3):p=.9 if s else .5;f_=3.6 if s==3 and not fl else 3.;H=(fl or max(1,round((H-p)/f_)))*f_+p
+    if mk and mk[1]==11:out.append((1e8,g,H,11,0));continue
+    if mk and mk[1] is not None:out.append((H*A**.5,g,H,9,mk[1]));continue
+    if s==3 and r<.8:s=9                                # most offices get one of the glass fronts instead of the same tile
+    if s==2 and H>52 and r<.24 and abs(cx-28)>9:s=9;out.append((H*A**.5,g,H,9,8));continue   # some new towers are all glass
+    out.append((H*A**.5,g,H,s,int(r*997)%5+3 if s==9 else sd if sd>=0 and s in(1,2) else int(r*255)))
   out.sort(key=lambda t:-t[0]); T_=STRtree([o[1] for o in out]) if out else None
   P=[(shapely.get_coordinates(o[1].exterior)[:-1]) for o in out]
   # y0: lowest ground under footprint
@@ -244,12 +263,21 @@ def job(a):
   buf+=struct.pack('<H',len(sg))
   for x,z,a_,w,nm in sg:
     b=nm.encode()[:60].decode('utf8','ignore').encode();buf+=struct.pack('<hhhBB',q(x-x0),q(z-z0),int(a_*10000),int(w*20),len(b))+b
+  I2=lambda p:np.clip(np.round((np.asarray(p)-[x0,z0])*10),-32768,32767).astype('<i2').tobytes()
+  buf+=struct.pack('<H',len(MD))
+  for t,p,h in MD:
+    buf+=struct.pack('<BB',t,len(p))+I2(p)
+    if t==0:buf+=np.round(h*20).astype('u1').tobytes()
+  buf+=struct.pack('<H',len(WL))
+  for st,tn,h,p in WL:buf+=struct.pack('<BBBB',st,tn,int(h*20),len(p))+I2(p)
+  buf+=struct.pack('<H',len(GA))
+  for x,z,an,w,t,tn,nm in GA:b=nm.encode()[:60].decode('utf8','ignore').encode();buf+=struct.pack('<hhhBBBB',q(x-x0),q(z-z0),int(an*10000),int(w*20),t,tn,len(b))+b
   d=gzip.compress(bytes(buf),9,mtime=0);open(f'{OUT}/c/{cx}_{cz}.bin','wb').write(d);
   far=[]
   for _,g,H,st_,c in out:
-    if H<12 or st_==8 or g.area<90:continue
+    if H<12 or st_ in(8,11) or g.area<90:continue
     r_=shapely.get_coordinates(shapely.oriented_envelope(g).exterior);a_=r_[1]-r_[0];b_=r_[2]-r_[1];m_=r_[:4].mean(0)
-    far.append((H,m_[0],m_[1],np.hypot(*a_),np.hypot(*b_),math.atan2(a_[1],a_[0]),float(ground(*m_)),c,st_))
+    st_={9:3}.get(st_,st_);far.append((H,m_[0],m_[1],np.hypot(*a_),np.hypot(*b_),math.atan2(a_[1],a_[0]),float(ground(*m_)),c,st_))
   return len(d),len(out),len(tr),len(sg),far
 def rasterio_id():
   from rasterio.transform import Affine;return Affine(1,0,0,0,1,0)
@@ -261,12 +289,50 @@ if __name__=='__main__':
   CH={}
   def put(x,z,i,v):
     c=chunk_of(x,z)
-    if 0<=c[0]<NX and 0<=c[1]<NY:CH.setdefault(c,([],[],[],[],[]))[i].append(v)
+    if 0<=c[0]<NX and 0<=c[1]<NY:CH.setdefault(c,tuple([] for _ in range(8)))[i].append(v)
   for e in E:m=e['p'][len(e['p'])//2] if len(e['p'])>2 else e['p'].mean(0);put(*m,1,e)
   g,a=tbl('building',['height','num_floors','class','is_underground','names'])
   a['class']=['fort' if n and n.get('primary')=='Shaniwar Wada' else c for n,c in zip(a['names'],a['class'])]
-  P=[(x,h,f,c) for G,h,f,c,u in zip(g,a['height'],a['num_floors'],a['class'],a['is_underground']) if not u for x in (G.geoms if G.geom_type=='MultiPolygon' else [G])]
-  for p,c in zip(P,shapely.get_coordinates(shapely.centroid([p[0] for p in P]))):put(*c,0,p)
+  P=[[x,h,f,c,None,-1] for G,h,f,c,u in zip(g,a['height'],a['num_floors'],a['class'],a['is_underground']) if not u for x in (G.geoms if G.geom_type=='MultiPolygon' else [G])]
+  ll=lambda a,b:(a/2**26*360-180,math.degrees(math.atan(math.sinh(math.pi*(1-2*b/2**26)))))
+  nw=[[loc(np.array([shapely.Polygon([ll(X+a,Y+b) for a,b in q])]))[0],None,None,'warehouse' if k=='shed' else 'apartments' if k is None else None,(H,None if k=='shed' else k),-1] for X,Y,L in ADD for H,k,q in L]
+  st=STRtree([p[0] for p in P]);gone=set()
+  for w in nw:
+    for i in st.query(w[0],predicate='intersects'):
+      a_=shapely.intersection(w[0],P[i][0]).area
+      if a_>.35*P[i][0].area:gone.add(i)
+      elif a_>1:w[0]=max(shapely.get_parts(shapely.difference(w[0],P[i][0])),key=lambda g:g.area)
+  P=[p for i,p in enumerate(P) if i not in gone]+nw;print('traced in',len(nw),'replacing fragments',len(gone),flush=True)
+  for lo,la,H,k in MARKS:
+    if k==11:                                                # 64 x 17 m, lying as the satellite shows it
+      m=shapely.get_coordinates(loc(np.array([shapely.Point(lo,la)])))[0];u=np.array([-.482,.876]);v=np.array([.876,.482]);cp=shapely.Polygon([m+u*a*32+v*b*8.5 for a,b in((-1,-1),(1,-1),(1,1),(-1,1))]);P=[p for p in P if not p[0].intersects(cp)]+[[cp,None,None,None,(H,11),-1]]
+  BG=np.array([p[0] for p in P],object);CT=shapely.get_coordinates(shapely.centroid(BG));bt=STRtree(BG)
+  for lo,la,H,k in MARKS:
+    if k==11:continue
+    j=bt.query_nearest(loc(np.array([shapely.Point(lo,la)]))[0],all_matches=False);P[j[0]][4]=(H,k)
+  ii=lambda d:tuple(np.clip(((CT[:,a]+d[a]-o)/2).astype(int),0,m-1) for a,o,m in((1,LZ0,NY*290),(0,LX0,NX*290)))
+  BH=np.max([HGT[ii(d)] for d in((0,0),(4,4),(-4,4),(4,-4),(-4,-4))],axis=0)/2.
+  for i,p in enumerate(P):h,fl=tagged(p[1],p[2],BH[i]);BH[i]=p[4][0] if p[4] else h or (fl or 0)*3. or slab(BH[i])
+  g,a=tbl('land_use',['class','names']);LU=[(G,c,(n or {}).get('primary')) for G_,c,n in zip(g,a['class'],a['names']) if 'Polygon' in G_.geom_type for G in shapely.get_parts(G_)]
+  g,a=tbl('infrastructure',['class']);GT=np.array([G for G,c in zip(g,a['class']) if c in('gate','lift_gate') and G.geom_type=='Point'],object)
+  WL,GA,SD=plots.compounds(E,LU,GT,BG,BH);MD,IS=plots.medians(E);km=lambda l:round(sum(np.hypot(*np.diff(p,axis=0).T).sum() for p in l)/1000);print('walls km',km([w[3] for w in WL]),'gates',len(GA),'dividers km',km([m[0] for m in MD]),'roundabouts',len(IS),flush=True)
+  for p,c,s_ in zip(P,CT,SD):p[5]=int(s_);put(*c,0,p)
+  def split(p):                                              # cut a line where it leaves its tile
+    p=np.asarray(p);v=np.diff(p,axis=0);k=[chunk_of(*(a+d/2)) for a,d in zip(p,v)];i=0
+    while i<len(k):
+      j=i
+      while j+1<len(k) and k[j+1]==k[i] and j-i<240:j+=1
+      yield k[i],i,j+2;i=j+1
+  def dense(p,d):return shapely.get_coordinates(shapely.segmentize(shapely.linestrings(p),d))
+  def at(c,i,v):
+    if 0<=c[0]<NX and 0<=c[1]<NY:CH.setdefault(c,tuple([] for _ in range(8)))[i].append(v)
+  for p,h in MD:
+    for c,i,j in split(p):at(c,5,(0,p[i:j],h[i:j]))
+  for p in IS:at(chunk_of(*p.mean(0)),5,(1,p[:255],None))
+  for st,tn,h,p in WL:
+    p=dense(p,40)
+    for c,i,j in split(p):at(c,6,(st,tn,h,p[i:j]))
+  for g_ in GA:at(chunk_of(g_[0],g_[1]),7,g_)
   g,a=tbl('place',['names','confidence'])
   for G,n,c in zip(g,a['names'],a['confidence']):
     if c and c>.55 and n and n.get('primary') and 2<len(n['primary'])<34:put(G.x,G.y,2,(G.x,G.y,n['primary']))
@@ -277,7 +343,7 @@ if __name__=='__main__':
     for k in wt.query(b,predicate='intersects'):
       r=shapely.intersection(ps[k],b)
       for q_ in getattr(r,'geoms',[r]):
-        if q_.geom_type=='Polygon' and q_.area>20:CH.setdefault((i,j),([],[],[],[],[]))[3].append(shapely.get_coordinates(shapely.segmentize(shapely.simplify(q_,.8),40).exterior)[:-1])
+        if q_.geom_type=='Polygon' and q_.area>20:CH.setdefault((i,j),tuple([] for _ in range(8)))[3].append(shapely.get_coordinates(shapely.segmentize(shapely.simplify(q_,.8),40).exterior)[:-1])
   g,a=tbl('land',['class','source_tags'])
   def species(t):  # mapped trees keep their mapped species
     t=dict(t or {});q=' '.join(str(t.get(k,'')) for k in('species','genus','taxon','species:en','name','leaf_type')).lower()

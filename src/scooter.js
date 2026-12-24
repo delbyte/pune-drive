@@ -45,7 +45,7 @@ export class Scooter {
 
 export class Hero { // walks with motion-captured clips; rides with hands and feet solved onto the scooter
   constructor(gl, world) {
-    this.w = world; this.g = prep(gl.scene); this.mx = new T.AnimationMixer(this.g); this.act = {}; this.bn = {}; this.g.traverse(o => { if (o.isBone) this.bn[o.name.replace(/^Bip01_?\s?/, '').replace(/[_\s]/g, '')] = o; if (o.isSkinnedMesh) o.frustumCulled = false; });
+    this.w = world; this.g = prep(gl.scene); this.g.scale.multiplyScalar(.915); /* 1.68 m tall in shoes */ this.mx = new T.AnimationMixer(this.g); this.act = {}; this.bn = {}; this.g.traverse(o => { if (o.isBone) this.bn[o.name.replace(/^Bip01_?\s?/, '').replace(/[_\s]/g, '')] = o; if (o.isSkinnedMesh) o.frustumCulled = false; });
     this.rest = Object.values(this.bn).map(o => [o, o.quaternion.clone(), o.position.clone()]); for (const k of gl.animations) this.act[k.name] = this.mx.clipAction(k).play(); for (const k in this.act) this.act[k].setEffectiveWeight(k === 'idle' ? 1 : 0); this.x = this.z = this.y = this.a = this.v = 0; this.head = 0; this.g.updateMatrixWorld(true);
     this.restQ = {}; for (const k of ['LFoot', 'RFoot', 'LHand', 'RHand', 'Head', 'Pelvis', 'Spine']) { this.restQ[k] = this.bn[k].getWorldQuaternion(Q()); }
   }
@@ -61,7 +61,7 @@ export class Hero { // walks with motion-captured clips; rides with hands and fe
   ride(sc, dt) {
     const B = this.bn, bq = sc.body.getWorldQuaternion(Q()), dir = (x, y, z) => new T.Vector3(x, y, z).applyQuaternion(bq); for (const [o, k, p] of this.rest) { o.quaternion.copy(k); o.position.copy(p); } this.g.position.set(0, 0, 0); this.g.updateMatrixWorld(true);
     const X = dir(1, 0, 0), tuck = clamp(Math.abs(sc.v) / 28, 0, 1) * .12, brk = clamp(-sc.acc * .012, 0, .08); this.turn(B.Pelvis, new T.Quaternion().setFromAxisAngle(X, -.1)); this.turn(B.Spine, new T.Quaternion().setFromAxisAngle(X, .17 + tuck - brk)); this.turn(B.Spine1, new T.Quaternion().setFromAxisAngle(X, .07)); this.turn(B.Spine2, new T.Quaternion().setFromAxisAngle(X, .05)); this.turn(B.Spine, new T.Quaternion().setFromAxisAngle(dir(0, 0, 1), sc.lean * .22)); // rider sits a little more upright than the machine
-    const pel = this.world(B.Pelvis, V()), want = sc.local(new T.Vector3(0, .885, -.27)); this.g.position.add(sc.body.worldToLocal(want).sub(sc.body.worldToLocal(pel))); this.g.updateMatrixWorld(true);
+    const pel = this.world(B.Pelvis, V()), want = sc.local(new T.Vector3(0, .862, -.27)); this.g.position.add(sc.body.worldToLocal(want).sub(sc.body.worldToLocal(pel))); this.g.updateMatrixWorld(true);
     // feet: on the board, left one on the road when stopped
     for (const [S, sg] of [['L', 1], ['R', -1]]) { const on = sc.local(new T.Vector3(sg * .115, .425, .205)), dn = S === 'L' ? sc.foot : 0; if (dn > .01) { const gd = new T.Vector3(.36, 0, .0).applyMatrix4(sc.g.matrixWorld); gd.y = sc.w.surface(gd.x, gd.z, sc.y) + .105; const k = dn * dn * (3 - 2 * dn); on.lerp(gd, k); on.y += Math.sin(k * Math.PI) * .06; } this.ik(B[S + 'Thigh'], B[S + 'Calf'], B[S + 'Foot'], on, dir(sg * (.28 + dn * .3), .55, 1)); this.setQ(B[S + 'Foot'], q.copy(bq).multiply(this.restQ[S + 'Foot'])); }
     // hands: follow the bars as they turn
