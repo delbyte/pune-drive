@@ -16,7 +16,7 @@ export class World {
     for (let k = 0, i = 0, l = 0; k < n; k++) { l += (d[k] | d[k + n] << 8) << 16 >> 16; H[k] = (up[i] += l) / 10 + M.base; if (++i === W) i = l = 0; } onp(.2);
     this.base = await createImageBitmap(await (await fetch('t/base.webp')).blob()); onp(.4);
     const z = this.Q.hi ? '' : '_s', t = (f, s = true) => tex('t/' + f + (f === 'grass' ? '' : z) + '.webp', s, true, this.an); this.det = { asphalt: t('asphalt'), asphaltN: t('asphalt_n', false), paver: t('paver'), paverN: t('paver_n', false), dirt: t('dirt'), dirtN: t('dirt_n', false), grass: t('grass'), conc: t('conc'), plaster: t('plaster'), plasterN: t('plaster_n', false) };
-    const tc = tex(this.Q.hi ? 't/tree_col_hi.webp' : 't/tree_col.webp', true, false), tn = tex('t/tree_nrm.webp', false, false); tc.premultiplyAlpha = false; tc.anisotropy = tn.anisotropy = 4;
+    const tc = tex(this.Q.hi ? 't/tree_col_hi.webp' : 't/tree_col_s.webp', true, false), tn = tex(`t/tree_nrm${this.Q.hi ? '' : '_s'}.webp`, false, false); tc.premultiplyAlpha = false; tc.anisotropy = tn.anisotropy = 4;
     this.mat = { wall: await facade(this.Q.hi, this.det), road: roadMat(this.det), roadUp: roadMat(this.det, true), deck: deckMat(this.det), water: waterMat(), tree: treeMats(tc, tn) }; onp(.6);
     const nW = this.Q.workers; this.workers = [...Array(nW)].map(() => { const w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }); w.onmessage = e => this.recv(e.data); w.postMessage({ meta: M, H }); return w; });
     this.far(); await this.skyline(); onp(.8);
