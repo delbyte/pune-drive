@@ -394,7 +394,10 @@ if __name__=='__main__':
   print('malls',nm,flush=True)
   if os.environ.get('DUMP'):import pickle;pickle.dump((shapely.to_wkb(BG),BH,CT,np.asarray(SD)),open(W+'/bld.pkl','wb'));sys.exit()
   WC,GL=wallmap(CT,SD)
-  for i,(p,c,s_) in enumerate(zip(P,CT,SD)):p[5]=(int(s_),int(WC[i]),int(GL[i]));put(*c,0,p+[(0 if p[4] else int(US[0][i]),bool(US[1][i]),int(US[2][i]))])
+  # metro stations and flyovers are also mapped as buildings, right across the road below: where road fills over a fifth of a footprint, nothing stands there
+  rd=[e for e in E if e['c']<6 and e['y'] is None and len(e['p'])>1];rl=np.array([shapely.LineString(e['p']) for e in rd],object);i_,j_=bt.query(rl,predicate='intersects');cv=np.zeros(len(P))
+  np.add.at(cv,j_,shapely.length(shapely.intersection(rl[i_],shapely.buffer(BG[j_],-.5)))*np.array([e['w'] for e in rd])[i_]);OR={int(i) for i in np.nonzero(cv>np.maximum(.2*AR_,20))[0] if not P[i][4]};print('footprints that are really road',len(OR),flush=True)
+  for i,(p,c,s_) in enumerate(zip(P,CT,SD)):p[5]=(int(s_),int(WC[i]),int(GL[i]));i in OR or put(*c,0,p+[(0 if p[4] else int(US[0][i]),bool(US[1][i]),int(US[2][i]))])
   def split(p):                                              # cut a line where it leaves its tile
     p=np.asarray(p);v=np.diff(p,axis=0);k=[chunk_of(*(a+d/2)) for a,d in zip(p,v)];i=0
     while i<len(k):
