@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { U, plain, skyMat, tex } from './materials.js';
 import { World } from './world.js';
-import { Traffic, Crowd } from './actors.js';
+import { Traffic, Crowd, Under } from './actors.js';
 import { truck, tempo } from './trucks.js';
 import { loadCars } from './cars.js';
 import { cityMap } from './map.js';
@@ -18,10 +18,10 @@ const PLACES = [['Shaniwar Wada', 18.5188, 73.8556], ['Kharadi', 18.5506, 73.947
 
 const R = new T.WebGLRenderer({ canvas: $('#c'), antialias: !Q.post, powerPreference: 'high-performance', stencil: false }); R.shadowMap.enabled = true; R.shadowMap.type = T.PCFShadowMap; R.toneMapping = Q.post ? T.NoToneMapping : T.ACESFilmicToneMapping; R.toneMappingExposure = .92; R.shadowMap.autoUpdate = true;
 const scene = new T.Scene(), cam = new T.PerspectiveCamera(58, 1, .4, 16000); let dpr = Math.min(devicePixelRatio, Q.dpr), composer, orbitT = 0;
-// --- light: low-ish western sun, warm key + sky-coloured fill
-const el = 43.07 * Math.PI / 180, az = 215 * Math.PI / 180, S = new T.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)); U.sun.value.copy(S); U.hazeSun.value.set(.98, .9, .76); scene.fog = new T.FogExp2(new T.Color(.70, .75, .79), Q.radius < 2 ? .0009 : Q.radius < 3 ? .00052 : .00026);
-const sun = new T.DirectionalLight(0xffeccf, 4.3); sun.castShadow = true; sun.shadow.mapSize.set(Q.shadow, Q.shadow); Object.assign(sun.shadow.camera, { left: -Q.sr, right: Q.sr, top: Q.sr, bottom: -Q.sr, far: 900 }); sun.shadow.bias = -.0004; sun.shadow.normalBias = .06; sun.shadow.radius = 2; scene.add(sun, sun.target, new T.HemisphereLight(0xfff4e6, 0xbdb4a8, .85)); // sunlit tar, dust and walls bounce light into the shade
-const sky = new T.Mesh(new T.SphereGeometry(13000, 48, 24), skyMat(tex('t/sky.webp', true, false, 1))); sky.material.uniforms.t.value.generateMipmaps = false; sky.material.uniforms.t.value.minFilter = T.LinearFilter; sky.material.uniforms.t.value.wrapS = T.RepeatWrapping; sky.material.uniforms.fogC.value = scene.fog.color; sky.renderOrder = -1; sky.frustumCulled = false; scene.add(sky);
+// --- light: late-afternoon sun, warm key + sky-coloured fill
+const el = 24 * Math.PI / 180, az = 240 * Math.PI / 180, S = new T.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)); U.sun.value.copy(S); U.hazeSun.value.set(1.18, .92, .62); scene.fog = new T.FogExp2(new T.Color(.69, .71, .75), Q.radius < 2 ? .0009 : Q.radius < 3 ? .00052 : .00026);
+const sun = new T.DirectionalLight(0xffd3a0, 5.4); sun.castShadow = true; sun.shadow.mapSize.set(Q.shadow, Q.shadow); Object.assign(sun.shadow.camera, { left: -Q.sr, right: Q.sr, top: Q.sr, bottom: -Q.sr, far: 900 }); sun.shadow.bias = -.0004; sun.shadow.normalBias = .06; sun.shadow.radius = 2; scene.add(sun, sun.target, new T.HemisphereLight(0xdfe6f2, 0xbdb0a2, .8)); // sunlit tar, dust and walls bounce light into the shade
+const sky = new T.Mesh(new T.SphereGeometry(13000, 48, 24), skyMat()); U.sky.value = tex(Q.hi ? 't/sky.webp' : 't/sky_s.webp', true, false, 1); U.sky.value.wrapS = T.RepeatWrapping; U.fogC.value = scene.fog.color; sky.renderOrder = 1; sky.frustumCulled = false; scene.add(sky);
 async function envLight() { const b = await new Response((await fetch('t/env.bin?v=' + __VT)).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), h = new Uint16Array(b), f = new Uint16Array(h.length); for (let y = 0; y < 64; y++) f.set(h.subarray((63 - y) * 512, (64 - y) * 512), y * 512); const G = [.148, .142, .132, 1].map(v => T.DataUtils.toHalfFloat(v)); for (let i = 0; i < 31 * 512; i++) f[i] = G[i & 3]; const t = new T.DataTexture(f, 128, 64, T.RGBAFormat, T.HalfFloatType); t.mapping = T.EquirectangularReflectionMapping; t.minFilter = t.magFilter = T.LinearFilter; t.colorSpace = T.LinearSRGBColorSpace; t.needsUpdate = true; const p = new T.PMREMGenerator(R); scene.environment = p.fromEquirectangular(t).texture; scene.environmentIntensity = 1.6; }
 
 const world = new World(scene, Q, Math.min(R.capabilities.getMaxAnisotropy(), Q.hi ? 12 : 4));
@@ -32,6 +32,7 @@ const bar = v => { prog = Math.max(prog, v); $('#go i').style.transform = `scale
   const gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), m = n => gl.loadAsync(`m/${n}.glb?v=${__VM}`);
   await envLight(); await world.init(v => bar(v * .5)); const nm = Math.min(4, Q.crowd), [cars, c, hm, h, rk, sc, mo, bs, tr, ...ps] = await Promise.all([loadCars(Q, 8), ...['bike', 'helmet', 'hero', 'rickshaw', 'scooter', 'moto', 'bus', 'props', ...[0, 1, 2, 3].slice(0, nm).map(i => 'ped' + i)].map(m)]); bar(.7);
   bike = new Scooter(c, hm, world); hero = new Hero(h, world); scene.add(bike.g); hero.mount(bike);
+  world.under = new Under(scene);
   traffic = new Traffic([{ gl: rk, len: 2.7, wid: 1.4, share: .15, sp: .85 }, { gl: sc, len: 1.9, wid: .75, share: .24, sp: 1, tint: 1 }, { gl: mo, len: 2, wid: .8, share: .21, sp: 1.1, tint: 1 }, ...cars.map((car, i) => ({ car, share: [.11, .065, .065, .02][i], sp: 1 })), { gl: bs, len: 11, wid: 2.5, share: .03, sp: .8, big: 1 }, { gl: truck(), len: 8.2, wid: 2.5, share: .035, sp: .75, big: 1 }, { gl: tempo(), len: 3.9, wid: 1.6, share: .045, sp: .85 }, { gl: tempo('blue'), len: 3.9, wid: 1.6, share: .03, sp: .85 }], world, scene, Q.traffic); crowd = new Crowd(ps, world, scene, Q.crowd);
   metro(scene, world.M.base, plain).then(r => { rail = r; }).catch(e => console.warn('metro', e));
   world.setProps(tr, { cars, rick: rk.scene }); let go3; chart = cityMap({ world, places: PLACES, me: () => mode === 'foot' ? hero : bike, go: p => { const [lon, lat] = world.lonlat(p.x, p.z); if (mode === 'foot') { hero.mount(bike); mode = 'ride'; ui(); } warp([lat, lon, p.a]); if (mode === 'menu') start(); loadMsg = 1; msg('Loading ' + (p.name || 'your pin'), 1); } }); window.t3p = new Promise(r => { go3 = r; }).then(() => nearTrees(scene, Q, 8)).then(t => { world.trees3d = t; }, e => console.warn('near trees', e)); // after the first streets are up
@@ -94,7 +95,8 @@ function frame(dt, raw = dt) {
     const n = dt > .025 ? 2 : 1; for (let i = 0; i < n; i++) { const h = mode === 'ride' ? bike.step(dt / n, I) : (bike.sync(dt / n), 0); { const [ex, ez] = world.inside(bike.x, bike.z); if (ex !== bike.x || ez !== bike.z) { bike.x = ex; bike.z = ez; bike.v *= .9; msg('Edge of the map'); } } if (h > 4 && touch) navigator.vibrate?.(30); }
     if (foot) { const mx = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0) + I.jx, my = (K.KeyW || K.ArrowUp ? 1 : 0) - (K.KeyS || K.ArrowDown ? 1 : 0) + I.jy; hero.step(dt, mx, my, K.ShiftLeft || K.ShiftRight || (touch && Math.hypot(I.jx, I.jy) > .92), yaw); }
     if (!foot && I.gas && Math.abs(bike.v) < .7) { jam += dt; if (jam > 1.8) { reset(); msg('Back on the road'); } } else jam = Math.max(0, jam - dt * 2);
-    traffic.step(dt, { x: p.x, y: p.y, z: p.z, a: p.a, v: p.v, car: !foot }, (nx, nz, d, c, ty) => { const w = ty.wid > 2 ? .9 : ty.wid > 1 ? .6 : .3; p.x += nx * d * w; p.z += nz * d * w; if (foot) return; const vn = Math.sin(bike.a) * nx * bike.v + Math.cos(bike.a) * nz * bike.v; if (vn < 0) { bike.v *= 1 - Math.min(.7, -vn * .05 + .04); c.jx += nx * vn * (1 - w) * 1.6; c.jz += nz * vn * (1 - w) * 1.6; c.v = 0; if (vn < -4 && now - (c.h || -9) > 2) { c.h = now; horn(.05, 380 + Math.random() * 160); } } }); crowd.step(dt, { x: p.x, z: p.z, car: !foot }, traffic);
+    world.under.begin();
+    traffic.step(dt, { x: p.x, y: p.y, z: p.z, a: p.a, v: p.v, car: !foot }, (nx, nz, d, c, ty) => { const w = ty.wid > 2 ? .9 : ty.wid > 1 ? .6 : .3; p.x += nx * d * w; p.z += nz * d * w; if (foot) return; const vn = Math.sin(bike.a) * nx * bike.v + Math.cos(bike.a) * nz * bike.v; if (vn < 0) { bike.v *= 1 - Math.min(.7, -vn * .05 + .04); c.jx += nx * vn * (1 - w) * 1.6; c.jz += nz * vn * (1 - w) * 1.6; c.v = 0; if (vn < -4 && now - (c.h || -9) > 2) { c.h = now; horn(.05, 380 + Math.random() * 160); } } }); crowd.step(dt, { x: p.x, z: p.z, car: !foot }, traffic); if (bike.g.visible) world.under.add(bike.x, bike.y + .02, bike.z, bike.a, .95, 2.05, -(bike.pitch || 0)); if (foot) world.under.add(p.x, p.y + .03, p.z, 0, .75, .75); world.under.end();
   }
   rail?.step(now, p.x, p.z, Q.radius < 2 ? 700 : 1700);
   camera(dt, p, foot);
@@ -110,6 +112,7 @@ function frame(dt, raw = dt) {
 function near(p) { let b = '', d = 1e9; for (const [n, la, lo] of PLACES) { const [x, z] = world.ll(lo, la), q = Math.hypot(x - p.x, z - p.z); if (q < d) { d = q; b = n; } } return d < 450 ? b : (d / 1000).toFixed(1) + ' km from ' + b; }
 let camYaw = 0; const des = new T.Vector3(), look = new T.Vector3();
 function camera(dt, p, foot) {
+  if (window.G?.view) return G.view(cam, p, dt); // filming: a scripted camera
   if (mode === 'menu') { orbitT += dt; const a = 2.4 + orbitT * .035, r = 330, gx = bike.x, gz = bike.z; cam.fov = 48; cam.position.set(gx + Math.sin(a) * r, bike.y + 150, gz + Math.cos(a) * r); cam.lookAt(gx, bike.y + 12, gz); camYaw = a + Math.PI; cam.updateProjectionMatrix(); return; }
   if (!foot && !drag && now - lastDrag > 1.6 && camMode < 1) { yaw = damp(yaw, 0, 2.2, dt); pit = damp(pit, .16, 1.5, dt); }
   const sp = Math.abs(bike.v), base = foot ? yaw : bike.a + bike.slip * .3 + yaw; let fov = (innerWidth < innerHeight ? 68 : 56) + (foot ? 0 : sp * .3);
@@ -124,4 +127,4 @@ function camera(dt, p, foot) {
   }
   cam.fov = damp(cam.fov, fov, 4, dt); cam.updateProjectionMatrix();
 }
-window.G = { get bike() { return bike; }, get mode() { return mode; }, set mode(v) { mode = v; ui(); }, get hero() { return hero; }, world, cam, R, scene, Q, sun, sky, traffic: () => traffic, I, K, frame, start, toggle, warp, PLACES, get chart() { return chart; }, get rail() { return rail; }, set camMode(v) { camMode = v; pit = [.16, .05, .5, 1.1][v]; cp.set(0, 0, 0); }, set yaw(v) { yaw = v; lastDrag = now + 99; }, set pit(v) { pit = v; lastDrag = now + 99; }, get dpr() { return dpr; } };
+window.G = { get bike() { return bike; }, get mode() { return mode; }, set mode(v) { mode = v; ui(); }, get hero() { return hero; }, world, cam, R, scene, Q, sun, sky, traffic: () => traffic, I, K, frame, start, toggle, warp, PLACES, get chart() { return chart; }, get rail() { return rail; }, set camMode(v) { camMode = v; pit = [.16, .05, .5, 1.1][v]; cp.set(0, 0, 0); }, set yaw(v) { yaw = v; lastDrag = now + 99; }, set pit(v) { pit = v; lastDrag = now + 99; }, get dpr() { return dpr; }, get composer() { return composer; } };
