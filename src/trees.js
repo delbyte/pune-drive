@@ -8,7 +8,7 @@ const INST = `attribute vec4 aT;attribute vec2 aO;uniform vec3 uEye,uSunD;unifor
 const vec3 PL[9]=vec3[9](${PLANT.slice(0, 9).map(p => `vec3(${p.map(f3).join()})`).join()});const float SX[9]=float[9](${SX.map(f3).join()});
 float hh(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}`;
 const HEAD = `float sp=floor(aT.w+.0005),sd=hh(aT.xz),s2=hh(aT.zx+3.7);vec3 pl=PL[int(sp)];float tf=floor(fract(aT.w)*4096.),Ht=2.+mod(tf,64.)*.4,st=SX[int(sp)]*(.6+floor(tf/64.)*.06),ca=cos(sd*6.2831853),sa=sin(sd*6.2831853);
- vec3 org=vec3(aT.x+aO.x,aT.y-.12,aT.z+aO.y);vSp=sp;float D=length(org.xz-uEye.xz)+max(0.,uEye.y-org.y-15.);vK=smoothstep(uNear*.86,uNear,D);vC=vec3(sd,s2,0.);
+ vec3 org=vec3(aT.x+aO.x,aT.y-.12,aT.z+aO.y);vSp=sp;float D=length(org.xz-uEye.xz)+max(0.,uEye.y-org.y-15.)*2.5;vK=smoothstep(uNear*.93,uNear,D);vC=vec3(sd,s2,0.);
  #define ROT(v) vec3((v).x*ca-(v).z*sa,(v).y,(v).z*ca+(v).x*sa)\n`;
 const SWAY = `vec3 sway(vec3 p,float a){float t=uTime;return vec3(sin(t*1.1+p.x*.21+p.z*.13)+.5*sin(t*2.3+p.z*.5),0.,cos(t*.9+p.z*.19))*a;}`;
 const DITHER = 'float cl=smoothstep(3.4,1.4,length(vFogW));if(cl>0.&&fract(52.9829189*fract(dot(gl_FragCoord.xy+17.,vec2(.06711056,.00583715))))<cl)discard;if(vK>0.&&fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))<vK)discard;';

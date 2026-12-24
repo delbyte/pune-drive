@@ -74,22 +74,22 @@ float wrp(float x,float p){return abs(fract(x/p+.5)-.5)*p;}
 vec3 paint(float i){int k=int(i+.5);return k==0?vec3(.82,.82,.80):k==1?vec3(.43,.41,.375):k==2?vec3(.07,.075,.08):k==3?vec3(.24,.075,.36):k==4?vec3(.03,.36,.46):k==5?vec3(.72,.10,.32):k==6?vec3(.60,.035,.04):k==7?vec3(.84,.25,.02):k==8?vec3(.86,.62,.04):k==9?vec3(.03,.10,.40):k==10?vec3(.05,.27,.11):k==11?vec3(.86,.34,.04):k==12?vec3(.78,.68,.50):k==13?vec3(.74,.44,.38):k==14?vec3(.19,.18,.17):k==15?vec3(.68,.43,.09):k==17?vec3(.27,.155,.08):vec3(.42,.16,.09);}`],
     ['#include <map_fragment>', `
  float ly=vI.x,kind=vI.z;vec2 uv=vU;vec3 Nw=normalize(vN2);vec3 Tw=normalize(cross(vec3(0,1,0),Nw)+vec3(1e-5,0,0));fNrm=Nw;vec3 acc=vec3(.5),base=pal(vI.y/255.);bool soc=vI.w>.5&&(kind<4.5||(kind>8.5&&kind<12.5)||(kind>18.5&&kind<19.5));if(soc){scheme(vI.w,acc);acc=mix(acc*.8,base*.45,.35);}float dist=length(vW-cameraPosition),wm=1.;
- if(K0&&kind<.5&&abs(Nw.y)<.5){ vec2 dx=dFdx(uv),dy=dFdy(uv);
+ if(K0&&kind<.5&&abs(Nw.y)<.5){ vec2 dx=dFdx(uv),dy=dFdy(uv);float rev=0.,dep_=0.;vec2 rd=vec2(0.);
  #if ${hi ? 1 : 0}
   if(dist<110.&&gl_FrontFacing){ vec3 V=(vW-cameraPosition)/dist;vec3 vt=vec3(dot(V,Tw),V.y,dot(V,-Nw));vec2 st=vt.xy/max(vt.z,.22)/12.8; // relief-march through balcony depth
    float dep=-1.3,pd=-1.3,sz=.115;bool hit=false; // march from the tallest relief to the deepest recess, then bisect for a clean edge
    #define HT(D) (textureGrad(tN,vec3(uv+st*(D),ly),dx,dy).b*2.6-1.3)
    for(int i=0;i<24;i++){ if(-dep<=min(HT(max(dep,0.)),0.)){hit=true;break;} pd=dep;dep+=dep<0.?1.3:sz*.6; }
-   if(hit&&dep>0.){float a=max(pd,0.),b=dep;for(int i=0;i<5;i++){float mm=(a+b)*.5;if(-mm<=min(HT(mm),0.))b=mm;else a=mm;}dep=b;}
-   dep=max(dep,0.);
+   if(hit&&dep>0.){float a=max(pd,0.),b=dep;for(int i=0;i<5;i++){float mm=(a+b)*.5;if(-mm<=min(HT(mm),0.))b=mm;else a=mm;}dep=b;vec2 e=.045*normalize(st+1e-6)/12.8*2.;vec3 ub=vec3(uv+st*b,ly);float h0=textureGrad(tN,ub-vec3(e,0.),dx,dy).b,hx=textureGrad(tN,ub+vec3(sign(st.x)*.0055,0.,0.),dx,dy).b,hy=textureGrad(tN,ub+vec3(0.,sign(st.y)*.0055,0.),dx,dy).b;rev=smoothstep(.05,.13,max(hx,hy)-h0)*step(.12,b)*smoothstep(110.,60.,dist);rd=hx>=hy?vec2(sign(st.x),0.):vec2(0.,sign(st.y));}
+   dep=max(dep,0.);dep_=dep;
    uv+=st*dep*smoothstep(110.,60.,dist); }
  #endif
   vec4 c=textureGrad(tC,vec3(uv,ly),dx,dy),m=textureGrad(tM,vec3(uv,ly),dx,dy),n=textureGrad(tN,vec3(uv,ly),dx,dy);
-  vec3 wc=base;if(soc){vec2 q=vU*4.;float t=mod(vI.w,4.),a=t<.5?step(mod(floor(q.x),4.),.5):t<1.5?step(mod(floor(q.x),7.),1.5):t<2.5?1.-step(.2,fract(q.y)):step(3.5,mod(floor(q.x)+floor(q.y/5.)*2.,6.));wc=mix(base,acc,a);}diffuseColor.rgb=mix(c.rgb,c.rgb*wc*1.02,m.r);fGloss=m.g;wm=max(m.r,.45);
+  vec3 wc=base;if(soc){vec2 q=vU*4.;float t=mod(vI.w,4.),a=t<.5?step(mod(floor(q.x),4.),.5):t<1.5?step(mod(floor(q.x),7.),1.5):t<2.5?1.-step(.2,fract(q.y)):step(3.5,mod(floor(q.x)+floor(q.y/5.)*2.,6.));wc=mix(base,acc,a);}diffuseColor.rgb=mix(c.rgb,c.rgb*wc*1.02,m.r);fGloss=m.g;wm=max(m.r,.45);if(rev>0.){diffuseColor.rgb=mix(diffuseColor.rgb,mix(base,vec3(.5,.48,.45),.35)*mix(.62,.38,smoothstep(0.,1.3,dep_)),rev);fGloss*=1.-rev;} // the side of a recess has no picture of its own: plain plaster, not smeared shop
   float age=soc||ly>2.5&&ly<3.5?.1:mix(.12,.85,fract(vI.y*.0173+vI.w*.37+ly*.31)),sx=dot(vW.xz,Tw.xz),fz=fract(vU.y*4.); // rain grime runs down from each slab and sill; how much depends on the building
   float gs=fbm(vec2(sx*2.7,vW.y*.2))*.75+vn(vec2(sx*9.,vW.y*.35))*.25;diffuseColor.rgb*=mix(vec3(1.),vec3(.50,.47,.41),smoothstep(.46,.78,gs)*pow(fz,1.6)*age*m.r);diffuseColor.rgb*=mix(.95,1.04,vn(vec2(sx*.35,vW.y*.3)))*mix(.95,1.04,vn(vW.xz*.05));
-  vec2 nn=(n.rg*2.-1.);fNrm=normalize(Nw*max(.25,sqrt(max(0.,1.-dot(nn,nn))))+Tw*nn.x+vec3(0,1,0)*nn.y);
-  vec3 ls=vec3(dot(uSunD,Tw),uSunD.y,dot(uSunD,Nw)); if(ls.z>.02&&dist<${hi ? '400.' : '120.'}){ float h0=n.b*2.6-1.3;vec2 sd=ls.xy/ls.z/12.8;float occ=0.;const int K=${hi ? 8 : 4};for(int i=1;i<=K;i++){float z=float(i)/float(K);z=z*z*1.9;float s=textureGrad(tN,vec3(uv+sd*z,ly),dx,dy).b*2.6-1.3;occ=max(occ,smoothstep(.03,.12,s-h0-z));}fShade=1.-occ*.9; }
+  vec2 nn=(n.rg*2.-1.);if(rev>0.)nn=mix(nn,-rd*.93,rev);fNrm=normalize(Nw*max(.25,sqrt(max(0.,1.-dot(nn,nn))))+Tw*nn.x+vec3(0,1,0)*nn.y);
+  vec3 ls=vec3(dot(uSunD,Tw),uSunD.y,dot(uSunD,Nw)); if(ls.z>.02&&dist<${hi ? '400.' : '120.'}){ float h0=n.b*2.6-1.3;vec2 sd=ls.xy/ls.z/12.8;float occ=0.;const int K=${hi ? 8 : 4};for(int i=1;i<=K;i++){float z=float(i)/float(K);z=z*z*1.9;float s=textureGrad(tN,vec3(uv+sd*z,ly),dx,dy).b*2.6-1.3;occ=max(occ,smoothstep(.03,.12,s-h0-z));}fShade=mix(1.-occ*.9,.35,rev); }
  } else if(kind<2.5){diffuseColor.rgb=base*.72*mix(.72,1.,fbm(vec2(dot(vW.xz,Tw.xz)*1.3,vW.y*.35)));}
  else if(kind<3.5){diffuseColor.rgb=vec3(.018);fGloss=.35;} else if(kind<4.5){diffuseColor.rgb=vec3(.72);fGloss=.3;} else if(kind<5.5){vec2 q=vec2(dot(vW.xz,Tw.xz),vW.y)*vec2(1.1,2.1);q.x+=.5*step(1.,mod(q.y,2.));vec2 b=abs(fract(q)-.5);float up=smoothstep(3.,4.,vW.y-floor(vW.y/1000.)*1000.);diffuseColor.rgb=mix(vec3(.23,.2,.18),vec3(.3,.25,.21),h21(floor(q)))*mix(.7,1.1,fbm(vW.xz+vW.y))*mix(1.,.55,step(.455,max(b.x,b.y)));}
  if(kind>12.5){ vec2 q=vU,fw=vec2(fwidth(q.x),fwidth(q.y))+1e-4;
@@ -104,7 +104,7 @@ vec3 paint(float i){int k=int(i+.5);return k==0?vec3(.82,.82,.80):k==1?vec3(.43,
     if(q.y<15.4&&fx<13.2&&bay>.5){ if(fx>10.6||q.y>13.6||q.y<2.2){g=vec3(.215,.20,.185)*mix(.93,1.05,h21(floor(q*vec2(.8,1.1))));gl=.35;mv=ln(wrp(q.x,1.25),.012,fw.x)*.7;mh=ln(wrp(q.y,.9),.012,fw.y)*.7;fr=vec3(.09);}
      else {g=mix(vec3(.10,.15,.17),vec3(.17,.23,.26),h);mh=ln(wrp(q.y,.47),.05,fw.y);fr=vec3(.62,.65,.66);} }
     if(slot<.75){g=vec3(.012,.016,.018);gl=.6;mv=mh=0.;} }
-   else if(st<3.5){ g=mix(vec3(.36,.46,.42),vec3(.42,.52,.47),h);gl=.72;fr=vec3(.55,.62,.58);mh=max(mh,ln(wrp(q.y,1.3),.02,fw.y)*.8); }
+   else if(st<3.5){ g=mix(vec3(.36,.46,.42),vec3(.42,.52,.47),h);gl=.72;fr=vec3(.55,.62,.58);if(ly>2.5){g=mix(vec3(.075,.125,.12),vec3(.13,.195,.18),h)*mix(1.,.6,step(fy,1.));gl=.9;fr=vec3(.46,.49,.48);}mh=max(mh,ln(wrp(q.y,1.3),.02,fw.y)*.8); }
    else if(st<4.5){ // white panel bands and ribbon glazing
     if(fy<1.35){g=vec3(.80,.81,.80)*mix(.95,1.02,h21(vec2(floor(q.x/3.),flr)));gl=.25;mv=ln(wrp(q.x,3.),.012,fw.x);mh*=.4;fr=vec3(.4);}else g=mix(vec3(.035,.065,.10),vec3(.06,.10,.14),h); }
    else if(st<5.5){ // clear blue glass inside a white frame
@@ -225,7 +225,7 @@ const blank = new T.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); blank.nee
 export function groundMat(map, det, roof, near) {
   const m = new T.MeshStandardMaterial({ map, roughness: .96, metalness: 0, side: roof ? T.DoubleSide : T.FrontSide });
   return patch(m, roof ? 'roof' : 'ground', [['#include <common>', '#include <common>\nvarying vec3 vW;'], ['#include <begin_vertex>', '#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz;']],
-    [['#include <common>', `#include <common>\nuniform sampler2D tD,tG,tP,tK,tO,tDN;varying vec3 vW;${NOISE}`], ['#include <map_fragment>', `vec3 c=texture2D(map,vMapUv).rgb;float l=dot(c,vec3(.3,.59,.11));c=mix(vec3(l),c,1.05);c=pow(c,vec3(1.08))*1.32;l=dot(c,vec3(.3,.59,.11));float d=length(vW-cameraPosition);
+    [['#include <common>', `#include <common>\nuniform sampler2D tD,tG,tP,tK,tO,tDN;varying vec3 vW;${NOISE}`], ['#include <map_fragment>', `vec3 c=texture2D(map,vMapUv).rgb;float l=dot(c,vec3(.3,.59,.11));c=mix(vec3(l),c,1.05);c=pow(c,vec3(1.08))*1.32;l=dot(c,vec3(.3,.59,.11));c=mix(c,l*vec3(.98,1.05,.60),clamp((c.g-c.r*1.02)*11.,0.,1.)*.72);c.b=min(c.b,max(c.r,c.g)*1.02);float d=length(vW-cameraPosition);
  ${roof ? 'vec3 rk=texture2D(tK,vW.xz*.16).rgb*2.5;c=mix(c,vec3(l*1.2)*vec3(1.05,1.,.93),.4)*mix(vec3(1.),rk,.55*smoothstep(260.,40.,d));c*=mix(.8,1.08,fbm(vW.xz*.6));c*=1./(1.+max(dot(c,vec3(.33))-.22,0.)*1.9);c*=vec3(1.03,1.,.95);' : `
  // up close the photo runs out of pixels: rebuild it from real surfaces, steered by what the photo shows
  vec3 bt=texture2D(tO,vec2(vMapUv.x,1.-vMapUv.y)).rgb;if(bt.b<.98){ // nothing to do where a road covers the ground
@@ -310,7 +310,7 @@ export function treeMats(col, nrm, scat) { // photoscanned plants seen from 8 si
   const HV = `attribute vec4 aT;uniform float uNear,uScat;varying float vFar;uniform vec3 uEye,uSunD;varying vec3 vTu;varying float vTv;varying vec3 vTx,vTz;varying vec3 vTs;varying float vNr;const vec3 PL[12]=vec3[12](${PLANT.map(p => `vec3(${p.map(v => v.toFixed(3)).join()})`).join()});float hh(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}`;
   const begin = sh => `float sp=floor(aT.w+.0005),sd=hh(aT.xz),s2=hh(aT.zx+3.7);vec3 tw=(modelMatrix*vec4(aT.xyz,1.)).xyz;vec3 pl=PL[int(sp)];float tf=floor(fract(aT.w)*4096.),big=step(sp,8.5);float sz=mix(mix(pl.x,pl.y,fract(aT.w)*.7+sd*.3),2.+mod(tf,64.)*.4,big)*pl.z;
  ${sh ? 'vec3 f=normalize(vec3(uSunD.x,0.,uSunD.z));' : 'vec3 f=uEye-tw;f=normalize(vec3(f.x,0.,f.z)+1e-5);'}float an=(atan(f.x,f.z)/6.2831853+sd)*8.;an=mod(an+64.,8.);float v0=floor(an),fr=an-v0;
- vec3 rx=vec3(f.z,0.,-f.x);float sq=mix(mix(.9,1.12,s2),.6+floor(tf/64.)*.06,big);vec3 transformed=aT.xyz+rx*position.x*sz*sq+vec3(0.,position.y*sz-.12,0.);vTu=vec3(position.x+.5,position.y,sp);vTv=v0+clamp((fr-.5)*2.6+.5,0.,.999);vTx=rx;vTz=f;vTs=vec3(sd,s2,sp);vNr=length(tw.xz-uEye.xz)/(sp>10.5?1.2:sp>8.5?4.6:2.2);vFar=sp>8.5||uNear<1.?1.:smoothstep(uNear*.86,uNear,length(tw.xz-uEye.xz)+max(0.,uEye.y-tw.y+.12-15.));if(sp>8.5&&uScat>0.)transformed=aT.xyz+(transformed-aT.xyz)*smoothstep(uScat,uScat*.6,length(tw.xz-uEye.xz));${sh ? 'if(vFar<.5)transformed.y-=900.;' : 'if(vFar<=0.)transformed.y-=900.;'}`;
+ vec3 rx=vec3(f.z,0.,-f.x);float sq=mix(mix(.9,1.12,s2),.6+floor(tf/64.)*.06,big);vec3 transformed=aT.xyz+rx*position.x*sz*sq+vec3(0.,position.y*sz-.12,0.);vTu=vec3(position.x+.5,position.y,sp);vTv=v0+clamp((fr-.5)*2.6+.5,0.,.999);vTx=rx;vTz=f;vTs=vec3(sd,s2,sp);vNr=length(tw.xz-uEye.xz)/(sp>10.5?1.2:sp>8.5?4.6:2.2);vFar=sp>8.5||uNear<1.?1.:smoothstep(uNear*.93,uNear,length(tw.xz-uEye.xz)+max(0.,uEye.y-tw.y+.12-15.)*2.5);if(sp>8.5&&uScat>0.)transformed=aT.xyz+(transformed-aT.xyz)*smoothstep(uScat,uScat*.6,length(tw.xz-uEye.xz));${sh ? 'if(vFar<.5)transformed.y-=900.;' : 'if(vFar<=0.)transformed.y-=900.;'}`;
   const SMP = `vec4 tap(sampler2D t,float v){vec2 q=clamp(vTu.xy,.004,.996);return textureGrad(t,vec2((mod(v,8.)+q.x)/8.,1.-(vTu.z+1.-q.y)/12.),dFdx(vTu.xy)/vec2(8.,12.),dFdy(vTu.xy)/vec2(8.,12.));}`;
   const m = new T.MeshStandardMaterial({ roughness: .95, side: T.DoubleSide }), d = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, side: T.DoubleSide }), u = { tC: { value: col }, tN: { value: nrm }, uScat: { value: 0 } };
   const FH = `#include <common>\nuniform sampler2D tC,tN;varying vec3 vTu;varying float vTv;varying vec3 vTx,vTz;varying vec3 vTs;varying float vNr,vFar;${SMP}${NOISE}`;
