@@ -41,3 +41,7 @@ The buttons at the top right get you off the scooter, change the camera, put you
 ## Credits and licences
 
 The code is MIT. Map data in `public/c` derives from OpenStreetMap and Overture and is under the ODbL 1.0. The full list is in [public/credits.txt](public/credits.txt).
+
+## Going anywhere
+
+Tap the minimap or the pin button (M on a keyboard), tap the street map to drop a pin, then "Ride here". You start on the nearest clear road.

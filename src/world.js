@@ -25,6 +25,7 @@ export class World {
   inside(x, z, m = 330) { const M = this.M; return [Math.min(Math.max(x, M.x0 + m), M.x0 + M.nx * M.s - m), Math.min(Math.max(z, M.z0 + m), M.z0 + M.ny * M.s - m)]; } // stay on the mapped area
   key(x, z) { return [Math.floor((x - this.M.x0) / this.M.s), Math.floor((z - this.M.z0) / this.M.s)]; }
   chunkAt(x, z) { const [i, j] = this.key(x, z); return this.chunks.get(i + '_' + j); }
+  lonlat(x, z) { const C = 40075016.685578488, k = this.M.k; return [(x / k + this.M.ox) / C * 360, Math.atan(Math.exp((this.M.oy - z / k) * 2 * Math.PI / C)) * 360 / Math.PI - 90]; }
   ll(lon, lat) { const C = 40075016.685578488, k = this.M.k; return [(lon / 360 * C - this.M.ox) * k, (this.M.oy - Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) * C / (2 * Math.PI)) * k]; }
   far() { // whole-city backdrop: Sentinel-2 draped on terrain, sits just under the detailed tiles
     const M = this.M, st = 8, nx = M.nx * M.hg / st, nz = M.ny * M.hg / st, p = [], uv = [], id = []; for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { p.push(M.x0 + i * st / M.hg * M.s, this.H[j * st * this.W + i * st] - 7, M.z0 + j * st / M.hg * M.s); uv.push(i / nx, 1 - j / nz); if (i < nx && j < nz) { const k = j * (nx + 1) + i; id.push(k, k + nx + 1, k + 1, k + 1, k + nx + 1, k + nx + 2); } }
