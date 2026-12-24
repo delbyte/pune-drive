@@ -144,3 +144,24 @@ def _wall(a):
   keep=shapely.difference(ring,shapely.union_all(sub)) if sub else ring
   ls=shapely.get_parts(shapely.line_merge(keep,directed=True)) if keep.geom_type!='LinearRing' else [shapely.LineString(ring.coords)]
   return [(st|(128 if k==7 else 0),tone,H,shapely.get_coordinates(l)) for l in ls if l.geom_type=='LineString' and l.length>(4 if k==7 else 2.4)],og
+
+KD=['K','B','Y','C','F','R']                                 # planted kerb, black-and-white, yellow-and-black, bare concrete, steel railing on a base, crash barrier
+def kinds(E,MD,loc):
+  """what each divider is made of, read off 420 street photos (tools/dividers.json) and carried along the road; -1 where the photos show none"""
+  import json,os
+  D=json.load(open(os.path.join(os.path.dirname(__file__),'dividers.json')));X=loc([d[1] for d in D],[d[0] for d in D]);T=cKDTree(X)
+  R=[e for e in E if e['c']<6 and e['y'] is None];RP=np.concatenate([e['p'] for e in R]);RI=np.concatenate([np.full(len(e['p']),i) for i,e in enumerate(R)]);RT=cKDTree(RP);o=[];cnt=defaultdict(float)
+  for p,h in MD:
+    m=p[len(p)//2];e=R[RI[RT.query(m)[1]]];L=np.hypot(*np.diff(p,axis=0).T).sum();k=None
+    d,j=T.query(m,k=12)
+    for a,i in zip(d,j):
+      if a<140 or (D[i][3]==e['n'] and e['n'] and a<2600):k=D[i][2];break
+    r=abs(math.sin(m[0]*.0031+m[1]*.0047+e['n']))
+    if k is None:
+      if not e['ow']:k='N' if e['c']>1 or r<.7 else 'K'      # an undivided road is undivided
+      elif e['c']<=1:k='R' if r<.6 else 'C'
+      elif d[0]<700 and D[j[0]][2]!='N':k=D[j[0]][2]
+      else:k='C' if r<.28 else 'Ch' if r<.45 else 'K' if r<.72 else 'Bh' if r<.82 else 'Yh' if r<.92 else 'F'
+    if k=='N' and e['ow']:k='K' if h.mean()>.8 else 'C'      # two mapped carriageways: something does stand between them
+    cnt[k]+=L/1000;o.append(-1 if k=='N' else 10+KD.index(k[0])*2+(len(k)>1))
+  print('divider kinds km',{a:round(b) for a,b in cnt.items()},flush=True);return o

@@ -13,9 +13,9 @@ Ride a scooter around a 3D map of the whole city of Pune, in the browser, on a p
 - Temples, mosques, churches, petrol pumps, offices, housing and shops look different, where the map says what a building is
 - Traffic, pedestrians, flyovers, and you can get off and walk
 
-Building footprints, positions and most heights are real data. The facades are not photographs: they are modelled styles, chosen by area (old Peths, Camp, Deccan, the newer suburbs) from street photos of each.
+Building footprints, positions and most heights are real data. The facades are not photographs: they are modelled styles, chosen by area (old Peths, Camp, Deccan, the newer suburbs) from street photos of each. Wall colours are real where a public Mapillary photo shows the building (about 12,800 of them); the others follow their society or their nearest photographed neighbours. Shop names and hoardings are invented.
 
-Kharadi has extra work: World Trade Center, EON Free Zone, International Tech Park and Panchshil Towers have their own fronts, and 38 newer buildings that no open map has yet are traced from satellite. EON and WTC follow openly licensed street photos. The other glass fronts are plausible, not exact. Wall lines and gates are worked out from land use and building groups, so an individual gate may be in the wrong spot. The open data has no record of divider styles, lane counts or windows, so those follow the type of road or building. For buildings without a known floor count, the height is an estimate: about 70% land within one floor.
+Kharadi has extra work: World Trade Center, EON Free Zone, International Tech Park and Panchshil Towers have their own fronts, and 38 newer buildings that no open map has yet are traced from satellite. EON and WTC follow openly licensed street photos. The other glass fronts are plausible, not exact. Wall lines and gates are worked out from land use and building groups, so an individual gate may be in the wrong spot. Divider types follow about 420 street photos, carried along each road from the nearest one. The open data has no record of lane counts or windows, so those follow the type of road or building. For buildings without a known floor count, the height is an estimate: about 70% land within one floor.
 
 ## Run it
 
@@ -46,7 +46,7 @@ The buttons at the top right get you off the scooter, change the camera, put you
 
 ## Rebuild the map data
 
-`tools/` holds the Python and Blender scripts that made everything in `public/`. `common.py` sets the area, `rasters.py` prepares heights, terrain and greenness, and `bake.py <data folder> public` writes the map tiles. `trees3d.py` and `pack_trees3d.py` turn plant scans into the close-up trees, `cars.py` builds the cars, `plots.py` finds dividers, walls and gates, `canopy.py` and `trees.py` find the trees, `city.py` builds parks, courts, pools, paths, the metro and building uses, `landmarks.py` holds the buildings set by hand, `facades.py` renders the building fronts and shops. `phone_textures.py` makes the lighter textures phones load. The source data is not in this repository.
+`tools/` holds the Python and Blender scripts that made everything in `public/`. `common.py` sets the area, `rasters.py` prepares heights, terrain and greenness, and `bake.py <data folder> public` writes the map tiles. `trees3d.py` and `pack_trees3d.py` turn plant scans into the close-up trees, `cars.py` builds the cars, `plots.py` finds dividers, walls and gates, `canopy.py` and `trees.py` find the trees, `city.py` builds parks, courts, pools, paths, the metro and building uses, `landmarks.py` holds the buildings set by hand, `wallcolours.py` reads wall colours from street photos, `dividers.json` lists what each divider is made of, `signs.cjs` paints the shop boards, `facades.py` renders the building fronts and shops. `phone_textures.py` makes the lighter textures phones load. The source data is not in this repository.
 
 ## Credits and licences
 

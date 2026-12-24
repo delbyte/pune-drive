@@ -5,9 +5,11 @@ Building heights: Google Open Buildings 2.5D Temporal Dataset, CC BY 4.0.
 Elevation: produced using Copernicus WorldDEM-30 (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved. Modified: building height removed.
 City-wide backdrop: contains modified Copernicus Sentinel data 2026.
 Trees: Meta and World Resources Institute, Canopy Height Maps v2 (CHMv2), CC BY 4.0. https://registry.opendata.aws/dataforgood-fb-forestsv2/  Crowns were detected from it and turned into single trees.
+Wall colours and divider types: read from street photos by Mapillary contributors, CC BY-SA 4.0. https://www.mapillary.com  The derived tables (tools/dividers.json and the wall palette in meta.json) are shared under the same licence. No photo is included.
 Close-up satellite imagery: Esri World Imagery (Esri, Vantor, Earthstar Geographics and the GIS User Community), streamed at runtime.
 
 People: Microsoft Rocketbox Avatar Library, MIT.
 Trees, plants, sky, plaster and ground surfaces: Poly Haven, CC0. False ashoka and palms modelled for this project.
 Scooter, motorcycle, auto-rickshaw, cars, buses and street furniture: modelled for this project.
+Shop board lettering: Mukta, Baloo 2, Khand, Hind (Ek Type, Indian Type Foundry) and Anton (Vernon Adams), SIL Open Font License 1.1. Shop names are invented.
 Rendering: three.js (MIT), postprocessing (Zlib), n8ao (CC0).

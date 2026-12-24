@@ -1,14 +1,14 @@
 """Step 2: Overture vectors + rasters -> one small gzipped binary per z16 map tile (~580 m)."""
-import sys,math,gzip,struct,json,heapq,os,shutil,zlib,numpy as np,shapely,pyarrow.parquet as pq
+import sys,base64,math,gzip,struct,json,heapq,os,shutil,zlib,numpy as np,shapely,pyarrow.parquet as pq
 from shapely import STRtree
 from multiprocessing import Pool
 from common import *
 import plots,city
-from landmarks import MARKS,ADD
+from landmarks import MARKS,ADD,MALLS
 W,OUT=sys.argv[1],sys.argv[2]
 def loc(g): return shapely.transform(g,lambda p:np.c_[(p[:,0]/360*C-OX)*K,(OY-np.log(np.tan(np.pi/4+np.radians(p[:,1])/2))*C/(2*np.pi))*K])
 def tbl(n,cols): t=pq.read_table(f'{W}/{n}.parquet',columns=['geometry']+cols); return loc(shapely.from_wkb(t['geometry'].to_numpy(zero_copy_only=False))),{c:t[c].to_pylist() for c in cols}
-DEM=np.load(W+'/dem.npy'); HGT=np.load(W+'/hgt.npy',mmap_mode='r'); NDVI=np.load(W+'/ndvi.npy'); BASE=500.
+DEM=np.load(W+'/dem.npy'); HGT=np.load(W+'/hgt.npy',mmap_mode='r'); NDVI=np.load(W+'/ndvi.npy'); BASE=500. ; CHM=np.load(W+'/chm.npy',mmap_mode='r') if os.path.exists(W+'/chm.npy') else None
 from scipy.ndimage import minimum_filter,gaussian_filter
 LOW=gaussian_filter(minimum_filter(DEM[::4,::4],27),5)            # valley floor within ~800 m: tells a tekdi from the town around it
 def above(x,z):return ground(x,z)-LOW[np.clip(((np.asarray(z)-LZ0)/S*HG/4).astype(int),0,LOW.shape[0]-1),np.clip(((np.asarray(x)-LX0)/S*HG/4).astype(int),0,LOW.shape[1]-1)]
@@ -133,7 +133,7 @@ def tagged(h,fl,e): # (height in m, floors) from map tags; tags typed in feet, o
     if R and ok(h*.305):return h*.305,None
   return None,None
 def job(a):
-  cx,cz,B,R,PL,WT,TR,MD,WL,GA,CR,AR,PA,ST=a; x0,z0=LX0+cx*S,LZ0+cz*S; from rasterio.features import rasterize; from rasterio.transform import from_origin; from scipy import ndimage
+  cx,cz,B,R,PL,WT,TR,MD,WL,GA,CR,AR,PA,ST,GR=a; x0,z0=LX0+cx*S,LZ0+cz*S; from rasterio.features import rasterize; from rasterio.transform import from_origin; from scipy import ndimage
   buf=bytearray(); q=lambda v:int(np.clip(round(v*10),-32768,32767)); lines=[(shapely.linestrings(e['p']),e) for e in R if e['c']<9]
   drv=[(l,e) for l,e in lines if e['y'] is None or e['c']<8]
   cor=[shapely.buffer(l,e['w']/2+(.8 if e['c']<5 else .2),cap_style='flat',quad_segs=2) for l,e in drv]; ct=STRtree(cor) if cor else None
@@ -158,7 +158,7 @@ def job(a):
     hh=np.asarray(HGT[cz*n:(cz+1)*n,cx*n:(cx+1)*n]).astype('f4')/2; occ=(lab>0).astype('u1'); idx=np.arange(1,len(bs)+1)
     m=lab>0; o=np.argsort(lab[m],kind='stable');la=lab[m][o];va=hh[m][o];st=np.searchsorted(la,idx);en=np.searchsorted(la,idx,'right')
   out=[]
-  for i,(g,h,fl,cls,mk,sd,(use,shop,tn)) in enumerate(bs):
+  for i,(g,h,fl,cls,mk,(sd,wc_,gl_),(use,shop,tn)) in enumerate(bs):
     A=g.area;r=rnd(round(g.centroid.x),round(g.centroid.y));v=va[st[i]:en[i]];v=v[v>1.5]
     e=float(np.percentile(v,75)) if len(v) else 0
     h,fl=tagged(h,fl,e)
@@ -182,9 +182,9 @@ def job(a):
     if mk and mk[1]==11:out.append((1e8,g,H,11,0));continue
     if mk and mk[1] is not None:out.append((H*A**.5,g,H,9,mk[1]));continue
     sh=32 if shop else 0
-    if s==3 and r<.8:s=9                                # most offices get one of the glass fronts instead of the same tile
+    if s==3 and (gl_>0 or gl_<0 and r<.45):s=9                                # most offices get one of the glass fronts instead of the same tile
     if s==2 and H>52 and r<.24 and abs(cx-28)>9:s=9;out.append((H*A**.5,g,H,9,8));continue   # some new towers are all glass
-    out.append((H*A**.5,g,H,s|sh,int(r*997)%5+3 if s==9 else sd if sd>=0 and s in(1,2) else int(r*255)))
+    out.append((H*A**.5,g,H,s|sh,int(r*997)%5+3 if s==9 else wc_))
   out.sort(key=lambda t:-t[0]); T_=STRtree([o[1] for o in out]) if out else None
   P=[(shapely.get_coordinates(o[1].exterior)[:-1]) for o in out]
   # y0: lowest ground under footprint
@@ -199,8 +199,9 @@ def job(a):
   buf+=struct.pack('<H',len(WT))
   for p in WT: buf+=struct.pack('<H',len(p))+np.clip(np.round((p-[x0,z0])*10),-32768,32767).astype('<i2').tobytes()
   # trees: real vegetation from Sentinel NDVI, never on roads / roofs / water
-  if lines: 
-    rr=rasterize([(shapely.transform(shapely.buffer(l,e['w']/2+1.2),lambda p:(p-[x0,z0])/2),1) for l,e in lines],(n,n),transform=rasterio_id(),all_touched=True,dtype='u1');occ|=rr
+  gl_=[(shapely.linestrings(p),{'w':w}) for _,w,p in GR if len(p)>1]
+  if lines or gl_:                                           # a road counts whichever tile it is filed under
+    rr=rasterize([(shapely.transform(shapely.buffer(l,e['w']/2+1.2),lambda p:(p-[x0,z0])/2),1) for l,e in lines+gl_],(n,n),transform=rasterio_id(),all_touched=True,dtype='u1');occ|=rr
   if WT: occ|=rasterize([(shapely.Polygon((p-[x0,z0])/2),1) for p in WT],(n,n),transform=rasterio_id(),all_touched=True,dtype='u1')
   hard=[(shapely.transform(g,lambda p:(p-[x0,z0])/2),1) for t,_,g,_ in AR if t in(3,4,5,6,8,10,12)]
   if hard:occ|=rasterize(hard,(n,n),transform=rasterio_id(),dtype='u1')
@@ -210,7 +211,8 @@ def job(a):
     if l is None or not len(p):return np.full(len(p),1e3)
     i,d=l.query_nearest(shapely.points(p),max_distance=r,return_distance=True,all_matches=False);o=np.full(len(p),1e3);o[i[0]]=d;return o
   big=[l for l,e in lines if e['c']<5];sml=[l for l,e in lines if 5<=e['c']<8];T1=STRtree(big) if big else None;T2=STRtree(sml) if sml else None;T3=STRtree([shapely.Polygon(p) for p in WT]) if WT else None
-  Q=np.asarray(CR,'f8').reshape(-1,4)-[x0,z0,0,0];SP=np.full(len(Q),-1)
+  Q=np.asarray(CR,'f8').reshape(-1,4)-[x0,z0,0,0];Q[:,2]=Q[:,2]*1.18+.8;Q[:,3]*=1.12   # the canopy map reads crowns low and lean; matched against street photos
+  SP=np.full(len(Q),-1)
   if len(TR):                                                # mapped trees keep their mapped species, and take their size from the crown above them
     M=np.array([(x-x0,z-z0) for x,z,_ in TR]);K_=np.array([k for _,_,k in TR]);sz=np.c_[rg.uniform(5,10,len(M)),rg.uniform(5,9,len(M))];gone=np.zeros(len(Q),bool)
     if len(Q):
@@ -232,7 +234,24 @@ def job(a):
       k=(int(x/2.6),int(z/2.6))
       if k in g_:continue
       g_.add(k);kp.append(i)
-    Q=Q[kp][:1500];SP=SP[kp][:1500];o=np.argsort(rg.random(len(Q))-Q[:,2]*.03);Q=Q[o];SP=SP[o]
+    Q=Q[kp][:1500];SP=SP[kp][:1500]
+    if CHM is not None:                                      # whatever canopy the crowns so far leave bare gets trees of its own, so shade falls where it does in life
+      ii=np.minimum((np.arange(n)*2+1)/S*512,511).astype(int);cz_=np.asarray(CHM[cz*512:(cz+1)*512,cx*512:(cx+1)*512])
+      if cz_.shape==(512,512):
+        cz_=cz_[ii][:,ii]/4.;cov=np.zeros((n,n),bool);yy,xx=np.mgrid[-7:8,-7:8];rr_=xx*xx+yy*yy
+        def disc(x,z,r):
+          j,i=int(z/2),int(x/2);a,b,c_,d_=max(0,j-7),min(n,j+8),max(0,i-7),min(n,i+8);cov[a:b,c_:d_]|=rr_[a-j+7:b-j+7,c_-i+7:d_-i+7]<=(r/2)**2
+        for x,z,_,w in Q:disc(x,z,min(14,w/2+.6))
+        jj,ii_=np.nonzero((cz_>3.2)&~cov);ad=[];tk=set()
+        for q_ in rg.permutation(len(jj)):
+          j,i=jj[q_],ii_[q_]
+          if cov[j,i] or len(ad)>900:continue
+          H_=float(cz_[j,i])*1.12+.8;w=min(11,3.2+H_*.42);disc(i*2+1,j*2+1,w*.42)
+          a,b=(ix[:,j,i]) if occ[j,i] else (j,i)
+          if occ[j,i] and ds[j,i]*2>8 or (a//2,b//2) in tk:continue
+          tk.add((a//2,b//2));ad.append((b*2+.4+rg.random()*1.2,a*2+.4+rg.random()*1.2,H_,w))
+        if ad:ad=np.array(ad);ad=ad[(ad[:,:2]<S-.01).all(1)];Q=np.r_[Q,ad];SP=np.r_[SP,np.full(len(ad),-1)]
+    o=np.argsort(rg.random(len(Q))-Q[:,2]*.03);Q=Q[o];SP=SP[o]
     W_=Q[:,:2]+[x0,z0];dA,dB,dW=near(T1,W_,12),near(T2,W_,30),near(T3,W_,70)
     gr=np.hypot(ground(W_[:,0]+20,W_[:,1])-ground(W_[:,0]-20,W_[:,1]),ground(W_[:,0],W_[:,1]+20)-ground(W_[:,0],W_[:,1]-20))/40;city_=np.hypot(W_[:,0]+800,W_[:,1]-300);up=above(W_[:,0],W_[:,1])
     #          rain/gulmohar pelto/neem mango banyan almond glirici ashoka coco royal scrub bougain
@@ -282,7 +301,7 @@ def job(a):
   buf+=struct.pack('<H',len(MD))
   for t,p,h in MD:
     buf+=struct.pack('<BB',t,len(p))+I2(p)
-    if t==0:buf+=np.round(h*20).astype('u1').tobytes()
+    if t!=1:buf+=np.round(h*20).astype('u1').tobytes()
   buf+=struct.pack('<H',len(WL))
   for st,tn,h,p in WL:buf+=struct.pack('<BBBB',st,tn,int(h*20),len(p))+I2(p)
   buf+=struct.pack('<H',len(GA))
@@ -294,6 +313,8 @@ def job(a):
   for t,w,p in PA:buf+=struct.pack('<BBB',t,int(w*10),len(p))+I2(p)
   buf+=struct.pack('<B',len(ST))
   for x,z,an,y,li,ki,hw_,nm in ST:b=nm.encode()[:60].decode('utf8','ignore').encode();buf+=struct.pack('<hhhHBBBB',q(x-x0),q(z-z0),int(an*10000),int(max(0,y-BASE)*10),li,ki,int(hw_*10),len(b))+b
+  buf+=struct.pack('<H',len(GR))
+  for c_,w,p in GR:buf+=struct.pack('<BBB',c_,int(w*10),len(p))+I2(p)
   d=gzip.compress(bytes(buf),9,mtime=0);open(f'{OUT}/c/{cx}_{cz}.bin','wb').write(d);
   far=[]
   for _,g,H,st_,c in out:
@@ -302,6 +323,18 @@ def job(a):
     r_=shapely.get_coordinates(shapely.oriented_envelope(g).exterior);a_=r_[1]-r_[0];b_=r_[2]-r_[1];m_=r_[:4].mean(0)
     st_={9:3}.get(st_,st_);far.append((H,m_[0],m_[1],np.hypot(*a_),np.hypot(*b_),math.atan2(a_[1],a_[0]),float(ground(*m_)),c,st_))
   return len(d),len(out),len(tr),len(sg),far
+
+WGAIN=.62;PAL=np.zeros((256,3),'u1')
+def wallmap(CT,SD):
+  """palette index of every building: what the photos show, else what the same society or the nearest photographed neighbours wear"""
+  from scipy.spatial import cKDTree;from scipy.cluster.vq import kmeans2
+  F=np.load(W+'/walls.npy') if os.path.exists(W+'/walls.npy') else np.zeros((0,7));n=len(CT);rg=np.random.default_rng(5);O=F[:,1:4]/255.
+  O=np.where(O<=.04045,O/12.92,((O+.055)/1.055)**2.4)*WGAIN;O=np.clip(O,.02,.82);km,l=kmeans2(np.sqrt(O),256,minit='++',seed=3,iter=12);PAL[:]=np.round(np.clip(km,0,1)**2*255).astype('u1')
+  ix=F[:,0].astype(int);T=cKDTree(CT[ix]);k=T.query(CT,k=9)[1];o=l[k[np.arange(n),rg.integers(0,9,n)]];o[ix]=l
+  sd=np.asarray(SD);u=np.setdiff1d(np.nonzero(sd>=0)[0],ix);d,k=T.query(CT[u],k=24,distance_upper_bound=170)
+  k=np.where(np.isfinite(d),k,0);same=np.isfinite(d)&(sd[ix[k]]==sd[u][:,None]);h=same.any(1);o[u[h]]=l[k[np.arange(len(u)),same.argmax(1)]][h]   # one society, one paint
+  gl=np.full(n,-1);gl[ix]=(F[:,6]>5)|(F[:,1:4].mean(1)<72)&(F[:,6]>-8)
+  print('walls seen',len(ix),'palette',PAL[:4].tolist(),flush=True);return o,gl
 def rasterio_id():
   from rasterio.transform import Affine;return Affine(1,0,0,0,1,0)
 
@@ -321,7 +354,7 @@ if __name__=='__main__':
   CH={}
   def put(x,z,i,v):
     c=chunk_of(x,z)
-    if 0<=c[0]<NX and 0<=c[1]<NY:CH.setdefault(c,tuple([] for _ in range(12)))[i].append(v)
+    if 0<=c[0]<NX and 0<=c[1]<NY:CH.setdefault(c,tuple([] for _ in range(13)))[i].append(v)
   for e in E:m=e['p'][len(e['p'])//2] if len(e['p'])>2 else e['p'].mean(0);put(*m,1,e)
   g,a=tbl('building',['height','num_floors','class','is_underground','names'])
   a['class']=['fort' if n and n.get('primary')=='Shaniwar Wada' else c for n,c in zip(a['names'],a['class'])]
@@ -350,7 +383,18 @@ if __name__=='__main__':
   WL,GA,SD=plots.compounds(E,LU,GT,BG,BH);MD,IS=plots.medians(E);km=lambda l:round(sum(np.hypot(*np.diff(p,axis=0).T).sum() for p in l)/1000);print('walls km',km([w[3] for w in WL]),'gates',len(GA),'dividers km',km([m[0] for m in MD]),'roundabouts',len(IS),flush=True)
   g,a=tbl('place',['names','confidence','basic_category'])
   US=city.uses(BG,BH,[p[3] for p in P],[(G.x,G.y,b,nm_(n),c or 0) for G,b,n,c in zip(g,a['basic_category'],a['names'],a['confidence'])],LU);print('uses',{int(k):int((US[0]==k).sum()) for k in np.unique(US[0])},'shops',int(US[1].sum()),'fuel',US[3],flush=True)
-  for i,(p,c,s_) in enumerate(zip(P,CT,SD)):p[5]=int(s_);put(*c,0,p+[(0 if p[4] else int(US[0][i]),bool(US[1][i]),int(US[2][i]))])
+  AR_=shapely.area(BG);nm=0
+  for lo,la,k in MALLS:
+    for i in bt.query(shapely.buffer(loc(np.array([shapely.Point(lo,la)]))[0],90)):
+      if AR_[i]>1500 and not P[i][4]:P[i][4]=(max(BH[i],14.),k);BH[i]=max(BH[i],14.);nm+=1
+  for G,b,c in zip(g,a['basic_category'],a['confidence']):                # every mapped mall is a clad box with posters, never a block of flats
+    if (b=='shopping_mall' and (c or 0)>.55 or b in('department_store','movie_theater') and (c or 0)>.8):
+      j=[i for i in bt.query(shapely.buffer(G,22)) if AR_[i]>(1400 if b=='shopping_mall' else 2200) and not P[i][4]]
+      if j:i=max(j,key=lambda i:AR_[i]);BH[i]=max(BH[i],10.);P[i][4]=(BH[i],(12,13,15,16,18,17,14)[int(AR_[i])%7]);nm+=1
+  print('malls',nm,flush=True)
+  if os.environ.get('DUMP'):import pickle;pickle.dump((shapely.to_wkb(BG),BH,CT,np.asarray(SD)),open(W+'/bld.pkl','wb'));sys.exit()
+  WC,GL=wallmap(CT,SD)
+  for i,(p,c,s_) in enumerate(zip(P,CT,SD)):p[5]=(int(s_),int(WC[i]),int(GL[i]));put(*c,0,p+[(0 if p[4] else int(US[0][i]),bool(US[1][i]),int(US[2][i]))])
   def split(p):                                              # cut a line where it leaves its tile
     p=np.asarray(p);v=np.diff(p,axis=0);k=[chunk_of(*(a+d/2)) for a,d in zip(p,v)];i=0
     while i<len(k):
@@ -359,9 +403,17 @@ if __name__=='__main__':
       yield k[i],i,j+2;i=j+1
   def dense(p,d):return shapely.get_coordinates(shapely.segmentize(shapely.linestrings(p),d))
   def at(c,i,v):
-    if 0<=c[0]<NX and 0<=c[1]<NY:CH.setdefault(c,tuple([] for _ in range(12)))[i].append(v)
-  for p,h in MD:
-    for c,i,j in split(p):at(c,5,(0,p[i:j],h[i:j]))
+    if 0<=c[0]<NX and 0<=c[1]<NY:CH.setdefault(c,tuple([] for _ in range(13)))[i].append(v)
+  DK=plots.kinds(E,MD,lambda lo,la:shapely.get_coordinates(loc(shapely.points(lo,la))))
+  for (p,h),dk in zip(MD,DK):
+    if dk<0:continue
+    for c,i,j in split(p):at(c,5,(dk,p[i:j],h[i:j]))
+  for e in E:                                                # a road that reaches into the next tile is told to that tile too, so nothing is built on it
+    if e['c']>8 or e['y'] is not None:continue
+    p=e['p'];home=chunk_of(*(p[len(p)//2] if len(p)>2 else p.mean(0)));q=dense(p,40);r=e['w']/2+6;cs={chunk_of(x+a,z+b) for x,z in q for a in(-r,r) for b in(-r,r)}-{home}
+    for c in cs:
+      x0,z0=LX0+c[0]*S,LZ0+c[1]*S;m=(q[:,0]>x0-45)&(q[:,0]<x0+S+45)&(q[:,1]>z0-45)&(q[:,1]<z0+S+45);i=np.nonzero(m)[0]
+      if len(i):at(c,12,(e['c'],e['w'],q[max(0,i[0]-1):i[-1]+2][:250]))
   for p in IS:at(chunk_of(*p.mean(0)),5,(1,p[:255],None))
   for st,tn,h,p in WL:
     p=dense(p,40)
@@ -377,7 +429,7 @@ if __name__=='__main__':
     for k in wt.query(b,predicate='intersects'):
       r=shapely.intersection(ps[k],b)
       for q_ in getattr(r,'geoms',[r]):
-        if q_.geom_type=='Polygon' and q_.area>20:CH.setdefault((i,j),tuple([] for _ in range(12)))[3].append(shapely.get_coordinates(shapely.segmentize(shapely.simplify(q_,.8),40).exterior)[:-1])
+        if q_.geom_type=='Polygon' and q_.area>20:CH.setdefault((i,j),tuple([] for _ in range(13)))[3].append(shapely.get_coordinates(shapely.segmentize(shapely.simplify(q_,.8),40).exterior)[:-1])
   g,a=tbl('land',['class','source_tags'])
   def species(t):  # mapped trees keep their mapped species
     t=dict(t or {});q=' '.join(str(t.get(k,'')) for k in('species','genus','taxon','species:en','name','leaf_type')).lower()
@@ -395,7 +447,7 @@ if __name__=='__main__':
         if 0<=i<NX and 0<=j<NY:
           bx=shapely.box(LX0+i*S,LZ0+j*S,LX0+(i+1)*S,LZ0+(j+1)*S)
           for q_ in shapely.get_parts(G if bx.contains(G) else shapely.intersection(G,bx)):
-            if q_.geom_type=='Polygon' and q_.area>8:CH.setdefault((i,j),tuple([] for _ in range(12)))[9].append((t,tn,q_,R_));na+=1
+            if q_.geom_type=='Polygon' and q_.area>8:CH.setdefault((i,j),tuple([] for _ in range(13)))[9].append((t,tn,q_,R_));na+=1
   g,a=tbl('segment',['class','subclass','road_surface']);re_=[e for e in E if e['c']<8];rg_=[shapely.linestrings(e['p']) for e in re_];np_=0
   for t,w,p in city.paths(zip(g,a['class'],a['subclass'],a['road_surface']),STRtree(rg_),rg_,re_):
     for c,i,j in split(p):at(c,10,(t,w,p[i:j]));np_+=np.hypot(*np.diff(p[i:j],axis=0).T).sum()
@@ -414,4 +466,4 @@ if __name__=='__main__':
   A=np.array(F,'f8');b=np.column_stack([A[:,1]/.6,A[:,2]/.6,A[:,3]*10,A[:,4]*10,A[:,5]*5000,(A[:,6]-BASE)*10,A[:,0]*10,A[:,7]+256*A[:,8]]).round().astype('<i4').astype('<i2');open(OUT+'/far.bin','wb').write(gzip.compress(b.tobytes(),9,mtime=0))
   H=np.round((DEM-BASE)*10).astype('i4');d=np.pad(H,((1,0),(1,0)));d=(d[1:,1:]-d[1:,:-1]-d[:-1,1:]+d[:-1,:-1]).astype('<i2');b=np.concatenate([(d&255).astype('u1').ravel(),((d>>8)&255).astype('u1').ravel()]);open(OUT+'/height.bin','wb').write(gzip.compress(b.tobytes(),9,mtime=0))
   ex=[f'{k[0]}_{k[1]}' for k in CH]
-  json.dump(dict(nx=NX,ny=NY,s=S,x0=LX0,z0=LZ0,tx0=TX0,ty0=TY0,hg=HG,base=BASE,k=K,ox=OX,oy=OY,names=names),open(OUT+'/meta.json','w'),ensure_ascii=False,separators=(',',':'))
+  json.dump(dict(nx=NX,ny=NY,s=S,x0=LX0,z0=LZ0,tx0=TX0,ty0=TY0,hg=HG,base=BASE,k=K,ox=OX,oy=OY,names=names,wc=base64.b64encode(PAL.tobytes()).decode()),open(OUT+'/meta.json','w'),ensure_ascii=False,separators=(',',':'))

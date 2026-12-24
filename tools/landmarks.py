@@ -20,6 +20,8 @@ MARKS=[
 
 # Kharadi buildings that no open map has yet, traced from the satellite photo at ground level (web-mercator pixels, zoom 18, relative to each panel's corner).
 # (height m, look, outline). Looks as above; None = ordinary front, 'shed' = tin or sheet roof
+# malls and showpiece fronts, looks 12-18 (clad boxes in src/materials.js), heights as surveyed: every large block within 90 m takes the look
+MALLS=[(73.9167,18.5622,12),(73.93167,18.51908,13),(73.93476,18.51858,14),(73.807,18.5612,15),(73.8297,18.534,15),(73.78395,18.62847,16)]
 ADD=[(47338638,30032675,[
   (58,4,[(918,745),(1010,738),(1016,832),(926,840)])]),                                # Global Business Hub
  (47339943,30032675,[
