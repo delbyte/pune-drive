@@ -27,7 +27,7 @@ def mat(name,col,tex=None,scale=.4,tint=0,gloss=0,dirt=.35,streak=1.,mix=1.):
     sp=n.new('ShaderNodeSeparateXYZ');L(geo.outputs['Position'],sp.inputs[0]);cb=n.new('ShaderNodeCombineXYZ')
     def trig(op,axis,amp):
       a=n.new('ShaderNodeMath');a.operation='MULTIPLY';a.inputs[1].default_value=2*math.pi/SZ;L(sp.outputs[axis],a.inputs[0]);b=n.new('ShaderNodeMath');b.operation=op;L(a.outputs[0],b.inputs[0]);c=n.new('ShaderNodeMath');c.operation='MULTIPLY';c.inputs[1].default_value=amp;L(b.outputs[0],c.inputs[0]);return c.outputs[0]
-    L(trig('SINE',0,2.04),cb.inputs[0]);L(trig('COSINE',0,2.04),cb.inputs[1]);L(trig('SINE',2,.35),cb.inputs[2])
+    L(trig('SINE',0,2.04),cb.inputs[0]);L(trig('COSINE',0,2.04),cb.inputs[1]);L(trig('SINE',2,1.15),cb.inputs[2])
     ns=n.new('ShaderNodeTexNoise');ns.inputs['Scale'].default_value=5*streak;ns.inputs['Detail'].default_value=7;ns.inputs['Roughness'].default_value=.65;L(cb.outputs[0],ns.inputs['Vector'])
     r=n.new('ShaderNodeValToRGB');r.color_ramp.elements[0].position=.36;r.color_ramp.elements[0].color=(.36,.33,.29,1);r.color_ramp.elements[1].position=.62;r.color_ramp.elements[1].color=(1,1,1,1);L(ns.outputs[0],r.inputs[0]);cur=mul(cur,r.outputs[0],dirt)
     ao=n.new('ShaderNodeAmbientOcclusion');ao.inputs['Distance'].default_value=1.1;ao.samples=8;r2=n.new('ShaderNodeValToRGB');r2.color_ramp.elements[0].position=.3;r2.color_ramp.elements[0].color=(.5,.46,.41,1);r2.color_ramp.elements[1].position=.85;r2.color_ramp.elements[1].color=(1,1,1,1);L(ao.outputs['AO'],r2.inputs[0]);cur=mul(cur,r2.outputs[0],min(1,dirt*1.6))
@@ -54,7 +54,7 @@ class G:
       for j in(-1,0,1):o=bpy.data.objects.new('f',me);o.location=(i*SZ,0,j*SZ);sc.collection.objects.link(o)
 def mats():
   M.clear();return dict(
-   wall=mat('wall',(.8,.8,.8),'Plaster002',.35,1,0,.42,mix=.7),wall2=mat('wall2',(.62,.6,.57),'Plaster002',.5,1,0,.5,mix=.7),trim=mat('trim',(.74,.72,.68),'Concrete034',.4,0,0,.45,mix=.6),conc=mat('conc',(.42,.4,.37),'Concrete034',.4,0,0,.6),
+   wall=mat('wall',(.8,.8,.8),'Plaster002',.35,1,0,.13,mix=1.),wall2=mat('wall2',(.62,.6,.57),'Plaster002',.5,1,0,.2,mix=1.),trim=mat('trim',(.74,.72,.68),'Concrete034',.4,0,0,.2,mix=.8),conc=mat('conc',(.42,.4,.37),'Concrete034',.4,0,0,.4),
    glass=mat('glass',(.035,.045,.05),None,1,0,1,0),glassb=mat('glassb',(.05,.085,.11),None,1,0,1,.12),curt=mat('curt',(.42,.33,.24),None,1,0,.3,0),dark=mat('dark',(.018,.017,.016),None,1,0,.05,0),
    frame=mat('frame',(.55,.55,.54),None,1,0,.25,.2),wood=mat('wood',(.16,.075,.035),None,1,0,.12,.4),steel=mat('steel',(.32,.32,.33),None,1,0,.45,.25),black=mat('black',(.03,.03,.032),None,1,0,.2,.1),ac=mat('ac',(.68,.67,.63),None,1,0,.1,.4),
    brick=mat('brick',(.32,.14,.085),'Bricks008',.5,0,0,.45),tin=mat('tin',(.42,.45,.48),'CorrugatedSteel005',.45,.6,.3,.5),tinb=mat('tinb',(.07,.16,.3),'CorrugatedSteel005',.45,0,.3,.4),shut=mat('shut',(.33,.36,.38),None,1,0,.3,.4),acp=mat('acp',(.6,.61,.62),None,1,1,.35,.12),
@@ -68,8 +68,12 @@ def window(g,m,x0,x1,z0,z1,R,o=-.16,pan=2,grill=.0,fr='frame'):
   g.box(x0,x1,o-.05,o,z0,z1,m['glass']);F=m[fr];t=.05
   for a,b,c,e in((x0,x1,z0,z0+t),(x0,x1,z1-t,z1),(x0,x0+t,z0,z1),(x1-t,x1,z0,z1)):g.box(a,b,o,o+.05,c,e,F)
   for k in range(1,pan):x=x0+(x1-x0)*k/pan;g.box(x-.025,x+.025,o,o+.05,z0,z1,F)
+  if fr=='frame' and o<-.1 and x1-x0<2.4:   # plastered casing and a stone sill, as on most Pune flats
+    c=.09
+    for a,b,p,q in((x0-c,x0,z0-.02,z1+c),(x1,x1+c,z0-.02,z1+c),(x0,x1,z1,z1+c)):g.box(a,b,-.02,.035,p,q,m['trim'])
+    g.box(x0-.13,x1+.13,o,.09,z0-.07,z0,m['stonew'])
   r=R.random()
-  if r<.45:w=(x1-x0)*R.uniform(.2,.6);s=R.choice([0,1]);a=x0+t if s else x1-t-w;g.box(a,a+w,o-.01,o+.004,z0+t,z1-t,R.choice([m['curt'],m['c4'],m['lit']]))
+  if r<.6:w=(x1-x0)*R.uniform(.2,.6);s=R.choice([0,1]);a=x0+t if s else x1-t-w;g.box(a,a+w,o-.01,o+.004,z0+t,z1-t,R.choice([m['curt'],m['c4'],m['lit']]))
   if grill:
     n=int((x1-x0)/.13)
     for k in range(n+1):x=x0+(x1-x0)*k/n;g.box(x-.009,x+.009,grill-.02,grill,z0,z1,m['black'])

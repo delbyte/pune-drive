@@ -4,6 +4,7 @@ Map data: (c) OpenStreetMap contributors and Overture Maps Foundation, ODbL 1.0.
 Building heights: Google Open Buildings 2.5D Temporal Dataset, CC BY 4.0.
 Elevation: produced using Copernicus WorldDEM-30 (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved. Modified: building height removed.
 City-wide backdrop: contains modified Copernicus Sentinel data 2026.
+Trees: Meta and World Resources Institute, Canopy Height Maps v2 (CHMv2), CC BY 4.0. https://registry.opendata.aws/dataforgood-fb-forestsv2/  Crowns were detected from it and turned into single trees.
 Close-up satellite imagery: Esri World Imagery (Esri, Vantor, Earthstar Geographics and the GIS User Community), streamed at runtime.
 
 People: Microsoft Rocketbox Avatar Library, MIT.

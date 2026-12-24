@@ -1,5 +1,6 @@
 // Tile worker: fetch -> gunzip -> parse -> build typed-array geometry. Nothing here touches the main thread.
 import { ShapeUtils, Vector2 } from 'three';
+import { kit, areas, furnish, special, stations } from './city.js';
 let M, H, W;
 const h = (x, z) => { // bilinear ground height, tile-independent world metres
   const u = Math.min(Math.max((x - M.x0) / M.s * M.hg, 0), W - 1.001), v = Math.min(Math.max((z - M.z0) / M.s * M.hg, 0), H.length / W - 1.001);
@@ -30,11 +31,11 @@ const SHADE = { 0: [[.5, 2.7, .5, 2.35], [6.9, 9.1, .5, 2.35], [10.1, 12.3, .5, 
 function build(dv, cx, cz, opt) {
   const S = M.s, X0 = M.x0 + cx * S, Z0 = M.z0 + cz * S; let o = 0; const u8 = () => dv.getUint8(o++), u16 = () => (o += 2, dv.getUint16(o - 2, true)), i16 = () => (o += 2, dv.getInt16(o - 2, true));
   const nb = u16(), B = [];
-  for (let i = 0; i < nb; i++) { const n = u8(), s = u8(), c = u8(), dy = u8() / 10, ht = u16() / 10, y = u16() / 10 + M.base, p = new Float32Array(n * 2); for (let k = 0; k < n * 2; k++) p[k] = i16() / 10; B.push({ n, s, c, dy, ht, y, p }); }
+  for (let i = 0; i < nb; i++) { const n = u8(), s = u8(), c = u8(), dy = u8() / 10, ht = u16() / 10, y = u16() / 10 + M.base, p = new Float32Array(n * 2); for (let k = 0; k < n * 2; k++) p[k] = i16() / 10; B.push({ n, s: s & 31, shop: s & 32, c, dy, ht, y, p }); }
   const nr = u16(), R = [];
   for (let i = 0; i < nr; i++) { const c = u8(), w = u8() / 10, f = u8(), n = u8(), nm = u16(), p = new Float32Array(n * 2); for (let k = 0; k < n * 2; k++) p[k] = i16() / 10; let y = null; if (f & 16) { y = new Float32Array(n); for (let k = 0; k < n; k++) y[k] = u16() / 10 + M.base; } R.push({ c, w, f, n, nm, p, y }); }
   const nw = u16(), WT = []; for (let i = 0; i < nw; i++) { const n = u16(), p = []; for (let k = 0; k < n; k++) p.push([i16() / 10, i16() / 10]); WT.push(p); }
-  const nt = u16(), trees = new Float32Array(nt * 4); for (let i = 0; i < nt; i++) { const x = u16() / 10, z = u16() / 10; const b = u8(); trees.set([x, h(X0 + x, Z0 + z), z, (b & 15) + (b >> 4) / 16 + .001], i * 4); }
+  const nt = u16(), trees = new Float32Array(nt * 4); for (let i = 0; i < nt; i++) { const x = u16() / 10, z = u16() / 10; const b = u16(), s = b & 15; trees.set([x, h(X0 + x, Z0 + z), z, s + (s > 8 ? rnd(x, z) * .98 + .001 : ((b >> 4) + .5) / 4096)], i * 4); }
   const ns = u16(), signs = [], td = new TextDecoder(); for (let i = 0; i < ns; i++) { const x = i16() / 10, z = i16() / 10, a = i16() / 10000, w = u8() / 20, l = u8(); signs.push({ x, z, a, w, t: td.decode(new Uint8Array(dv.buffer, dv.byteOffset + o, l)), y: h(X0 + x, Z0 + z) }); o += l; }
 
   const MD = [], WL = [], GA = [], pts = (n, l = []) => { for (let k = 0; k < n; k++) l.push([i16() / 10, i16() / 10]); return l; };
@@ -43,13 +44,18 @@ function build(dv, cx, cz, opt) {
   for (let i = u16(); i--;) { const x = i16() / 10, z = i16() / 10, a = i16() / 10000, w = u8() / 20, t = u8(), tone = u8(), l = u8(), nm = td.decode(new Uint8Array(dv.buffer, dv.byteOffset + o, l)); o += l; GA.push({ x, z, a, w, t, tone, nm }); }
   GA.forEach(g => { if (g.nm) signs.unshift({ x: g.x + Math.sin(g.a) * .1, z: g.z + Math.cos(g.a) * .1, a: g.a, w: Math.min(g.w + .2, 3 + g.nm.length * .17), t: g.nm, y: h(X0 + g.x, Z0 + g.z) + 1.32 }); });
 
+  const AR = [], PA = [], ST = [];
+  for (let i = u16(); i--;) { const t = u8(), tone = u8(), n = u16(), x = i16() / 10, z = i16() / 10, a = i16() / 10000, hl = u16() / 10, hw = u16() / 10; AR.push({ t, tone, x, z, a, hl, hw, p: pts(n) }); }
+  for (let i = u16(); i--;) { const t = u8(), w = u8() / 10, n = u8(); PA.push({ t, w, p: pts(n) }); }
+  for (let i = u8(); i--;) { const x = i16() / 10, z = i16() / 10, a = i16() / 10000, y = u16() / 10 + M.base, line = u8(), kind = u8(), hw = u8() / 10, l = u8(), nm = td.decode(new Uint8Array(dv.buffer, dv.byteOffset + o, l)); o += l; ST.push({ x, z, a, y, line, kind, hw, nm }); }
+
   // --- terrain patch
   const hg = M.hg, G = { p: new Float32Array((hg + 1) ** 2 * 3), uv: new Float32Array((hg + 1) ** 2 * 2), i: [] };
   for (let j = 0, k = 0; j <= hg; j++) for (let i = 0; i <= hg; i++, k++) { G.p.set([i / hg * S, H[(cz * hg + j) * W + cx * hg + i], j / hg * S], k * 3); G.uv.set([i / hg, 1 - j / hg], k * 2); if (i < hg && j < hg) G.i.push(k, k + hg + 1, k + 1, k + 1, k + hg + 1, k + hg + 2); }
 
   // --- which walls face a busy street (they get shopfronts)
-  const N = Math.ceil(S / 8), busy = new Uint8Array(N * N);
-  for (const r of R) { if (r.c > 5 || (r.c === 5 && rnd(r.p[0], r.p[1]) > .22)) continue; const rad = r.w / 2 + 9; for (let k = 0; k < r.n - 1; k++) { const x = r.p[k * 2], z = r.p[k * 2 + 1], dx = r.p[k * 2 + 2] - x, dz = r.p[k * 2 + 3] - z, L = Math.hypot(dx, dz), m = Math.ceil(L / 6); for (let q = 0; q <= m; q++) for (let a = -rad; a <= rad; a += 6) { const i = (x + dx * q / m - dz / L * a) / 8 | 0, j = (z + dz * q / m + dx / L * a) / 8 | 0; if (i >= 0 && j >= 0 && i < N && j < N) busy[j * N + i] = 1; } } }
+  const N = Math.ceil(S / 8), busy = new Uint8Array(N * N), side = new Uint8Array(N * N);
+  for (const r of R) { if (r.c > 7) continue; const main = r.c < 5 || (r.c === 5 && rnd(r.p[0], r.p[1]) < .22); const rad = r.w / 2 + 9; for (let k = 0; k < r.n - 1; k++) { const x = r.p[k * 2], z = r.p[k * 2 + 1], dx = r.p[k * 2 + 2] - x, dz = r.p[k * 2 + 3] - z, L = Math.hypot(dx, dz), m = Math.ceil(L / 6); for (let q = 0; q <= m; q++) for (let a = -rad; a <= rad; a += 6) { const i = (x + dx * q / m - dz / L * a) / 8 | 0, j = (z + dz * q / m + dx / L * a) / 8 | 0; if (i >= 0 && j >= 0 && i < N && j < N) { side[j * N + i] = 1; if (main) busy[j * N + i] = 1; } } } }
 
   // --- 1 m occupancy: 1 carriageway + footpath, 2 building, 4 carriageway only
   const gn = Math.ceil(S) + 2, occ = new Uint8Array(gn * gn), at = (x, z) => x < 0 || z < 0 || x >= gn || z >= gn ? 1 : occ[(z | 0) * gn + (x | 0)];
@@ -64,7 +70,9 @@ function build(dv, cx, cz, opt) {
   const wall = new Buf({ position: 3, normal: 3, aUv: 2, aI: 4 }), roof = new Buf({ position: 3, uv: 2 }); let lod = 0, rlod = 0; const cN = Math.ceil(S / 16) + 2, cells = Array.from({ length: cN * cN }, () => []), E = [];
   const box = (x0, z0, sx, sz, y0, y1, ang, k, c) => { const ca = Math.cos(ang), sa = Math.sin(ang), P = [[-sx, -sz], [sx, -sz], [sx, sz], [-sx, sz]].map(([a, b]) => [x0 + a * ca - b * sa, z0 + a * sa + b * ca]); for (let e = 0; e < 4; e++) { const a = P[e], b = P[(e + 1) % 4], nx = (b[1] - a[1]), nz = -(b[0] - a[0]), l = Math.hypot(nx, nz), nn = [nx / l * 127, 0, nz / l * 127], I = [0, c, k, 0]; wall.quad(wall.v({ position: [a[0], y0, a[1]], normal: nn, aUv: [0, 0], aI: I }), wall.v({ position: [a[0], y1, a[1]], normal: nn, aUv: [0, 1], aI: I }), wall.v({ position: [b[0], y1, b[1]], normal: nn, aUv: [1, 1], aI: I }), wall.v({ position: [b[0], y0, b[1]], normal: nn, aUv: [1, 0], aI: I })); } const t = P.map(p => wall.v({ position: [p[0], y1, p[1]], normal: [0, 127, 0], aUv: [0, 0], aI: [0, c, k, 0] })); wall.quad(t[0], t[3], t[2], t[1]); };
   const solid = (a, b, tall) => { const ei = E.length / 5; E.push(a[0], a[1], b[0], b[1], h(X0 + a[0], Z0 + a[1]) + tall + .3); const x0 = Math.max(0, Math.min(a[0], b[0]) / 16 | 0), x1 = Math.min(cN - 1, Math.max(a[0], b[0]) / 16 | 0), z0 = Math.max(0, Math.min(a[1], b[1]) / 16 | 0), z1 = Math.min(cN - 1, Math.max(a[1], b[1]) / 16 | 0); for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) cells[j * cN + i].push(ei); };
-  const bal = new Buf({ position: 3, normal: 3, aUv: 2, aI: 4 });
+  const bal = new Buf({ position: 3, normal: 3, aUv: 2, aI: 4 }), road = new Buf({ position: 3, aR: 4, aJ: 1 }), CX = { h, X0, Z0, S, occ, gn, at, wall, road, solid, prop, rnd, opt }, KT = kit(CX);
+  for (const p of PA) for (let k = 1; k < p.p.length; k++) stamp(...p.p[k - 1], ...p.p[k], p.w / 2, 32);
+  areas(CX, AR, PA); stations(CX, KT, ST, signs);
   B.forEach((b, bi) => {
     if (bi === Math.ceil(nb * .3)) { lod = wall.i.length; rlod = roof.i.length; }
     const { n, p, s, c, y, ht, dy } = b, top = y + dy * .5 + ht, r0 = rnd(p[0] + cx, p[1] + cz); let area = 0; for (let k = 0; k < n; k++) { const q = (k + 1) % n; area += p[k * 2] * p[q * 2 + 1] - p[q * 2] * p[k * 2 + 1]; }
@@ -72,6 +80,7 @@ function build(dv, cx, cz, opt) {
     const reach = d => { const O = []; for (let k = 0; k < n; k++) { const a = (k + n - 1) % n, q = (k + 1) % n, e = [p[k * 2] - p[a * 2], p[k * 2 + 1] - p[a * 2 + 1]], f = [p[q * 2] - p[k * 2], p[q * 2 + 1] - p[k * 2 + 1]], le = Math.hypot(...e) || 1, lf = Math.hypot(...f) || 1, mx = (e[1] / le + f[1] / lf) * sg, mz = -(e[0] / le + f[0] / lf) * sg, l = Math.hypot(mx, mz) || 1, g = d / Math.max(.45, l / 2); O.push([p[k * 2] + mx / l * g, p[k * 2 + 1] + mz / l * g]); } return O; }; // the outline pushed out by d
     const flat4 = (P, N, kind, w = 0) => wall.quad(...P.map(q => wall.v({ position: q, normal: N, aUv: [0, 0], aI: [0, c, kind, w] })));
     const band = (A, B_, ya, yb, kind, w) => { for (let k = 0; k < n; k++) { const q = (k + 1) % n, dx = B_[q][0] - B_[k][0], dz = B_[q][1] - B_[k][1], l = Math.hypot(dx, dz) || 1, up = Math.abs(yb - ya) < .8 && A !== B_; flat4([[A[k][0], ya, A[k][1]], [A[q][0], ya, A[q][1]], [B_[q][0], yb, B_[q][1]], [B_[k][0], yb, B_[k][1]]], up ? [0, 127, 0] : [dz / l * sg * 127, A !== B_ ? -90 : 0, -dx / l * sg * 127], kind, w); } };
+    if (s > 11) { special(CX, KT, b, { area, sg, band, y, top }); return; }
     if (s === 11) { // campus gate: a long flat canopy on two glass lodges, the road runs between
       const L = i => [p[i * 2], p[i * 2 + 1]], mix = (a, d, t) => [a[0] + (d[0] - a[0]) * t, a[1] + (d[1] - a[1]) * t], P4 = [0, 1, 2, 3].map(L), y0 = y + dy * .5; band(P4, P4, y0 + 7.6, y0 + 10.2, 18, 1); flat4(P4.map(q => [q[0], y0 + 7.6, q[1]]), [0, -127, 0], 18, 1); flat4(P4.map(q => [q[0], y0 + 10.2, q[1]]), [0, 127, 0], 18, 0);
       for (const [t0, t1] of [[.02, .3], [.72, .98]]) { const Q = [mix(P4[0], P4[1], t0), mix(P4[0], P4[1], t1), mix(P4[3], P4[2], t1), mix(P4[3], P4[2], t0)]; for (let e = 0; e < 4; e++) { const a = Q[e], d = Q[(e + 1) % 4], l = Math.hypot(d[0] - a[0], d[1] - a[1]), N = [(d[1] - a[1]) / l * sg * 127, 0, -(d[0] - a[0]) / l * sg * 127]; wall.quad(...[[a, 0], [d, 0], [d, 1], [a, 1]].map(([q, u], i) => wall.v({ position: [q[0], u ? y0 + 7.6 : y, q[1]], normal: N, aUv: [(i === 1 || i === 2 ? l : 0) / 12.8, u * 7.6 / 12.8], aI: [5, c, 13, 0] }))); solid(a, d, 8); } } return;
@@ -80,7 +89,7 @@ function build(dv, cx, cz, opt) {
     for (let k = 0; k < n; k++) {
       const q = (k + 1) % n, ax = p[k * 2], az = p[k * 2 + 1], bx = p[q * 2], bz = p[q * 2 + 1], dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz); if (L < .15) continue; const nx = dz / L * sg, nz = -dx / L * sg;
       const T = dx * nz - dz * nx > 0 ? 1 : -1, bays = glass ? L / 3.2 : Math.max(1, Math.round(L / 3.2)), kd = glass ? 13 : s === 8 ? 5 : L < 1.7 ? 2 : 0, u0 = (r0 * 31 + k * 7 | 0) % 4, ua = T > 0 ? u0 : u0 + bays, ub = T > 0 ? u0 + bays : u0, y0 = y - .4, F = s === 3 && Math.abs((ht - .9) / 3.6 % 1 - .5) > .46 ? 3.6 : glass ? 3.2 : 3; // storey height
-      const mx = (ax + bx) / 2 + nx * 4, mz = (az + bz) / 2 + nz * 4, sh = !kd && s < 4 && ht > 3 && busy[(mz / 8 | 0) * N + (mx / 8 | 0)], nn = [nx * 127, 0, nz * 127];
+      const mx = (ax + bx) / 2 + nx * 4, mz = (az + bz) / 2 + nz * 4, sh = !kd && s < 4 && ht > 3 && (b.shop ? side : busy)[(mz / 8 | 0) * N + (mx / 8 | 0)], nn = [nx * 127, 0, nz * 127];
       const strip = (ya, yb, va, vb, ly, K = kd) => { const I = [ly, c, K, glass ? (L < 34 ? 1 : 0) + (top - y > 60 ? 2 : 0) : sc]; const e = [wall.v({ position: [ax, ya, az], normal: nn, aUv: [ua / 4, va / 4], aI: I }), wall.v({ position: [bx, ya, bz], normal: nn, aUv: [ub / 4, va / 4], aI: I }), wall.v({ position: [lean ? lean[q][0] : bx, yb, lean ? lean[q][1] : bz], normal: nn, aUv: [ub / 4, vb / 4], aI: I }), wall.v({ position: [lean ? lean[k][0] : ax, yb, lean ? lean[k][1] : az], normal: nn, aUv: [ax === bx && 0 || ua / 4, vb / 4], aI: I })]; sg > 0 ? wall.quad(e[0], e[3], e[2], e[1]) : wall.quad(e[0], e[1], e[2], e[3]); };
       const g = y + dy * .5; if (sh) { strip(y0, g + F, f0 - (g - y0) / F, f0 + 1, 6); if (top > g + F + .1) strip(g + F, top, f0 + 1, f0 + (top - g) / F, layer); } else if (glass) strip(y0, top, -(g - y0) / F, (top - g) / F, layer); else if (sc && kd === 0 && ht > 12) { strip(y0, g + F, -(g - y0) / F, 1, layer, 19); strip(g + F, top, f0 + 1, f0 + (top - g) / F, layer); } else strip(y0, top, f0 - (g - y0) / F, f0 + (top - g) / F, layer);
       const nf = Math.min(home ? 32 : opt.props ? 14 : 8, (top - .9 - g + .1) / F | 0), tn = (dx * nz - dz * nx) > 0 ? 1 : -1;
@@ -137,7 +146,7 @@ function build(dv, cx, cz, opt) {
     face([p(a, -w, yb, g0), p(b, -w2, yb, g1), p(b, w2, yb, g1), p(a, w, yb, g0)], [0, 1, 0], [[s, H_], [s + L, H_], [s + L, H_], [s, H_]], I);
     if (ends) for (const [q, g, k, ww] of [[a, g0, -1, w], [b, g1, 1, w2]]) face([p(q, -ww, ya, g), p(q, ww, ya, g), p(q, ww, yb, g), p(q, -ww, yb, g)], [nz * k, 0, -nx * k], [[0, 0], [ww * 2, 0], [ww * 2, H_], [0, H_]], I);
   }
-  const extra = [], plant = (x, z, sp) => extra.push(x, h(X0 + x, Z0 + z) + .2, z, sp + rnd(x, z * 3) * .98 + .001);
+  const extra = [], plant = (x, z, sp) => extra.push(x, h(X0 + x, Z0 + z) + .2, z, sp + (sp > 8 ? rnd(x, z * 3) * .98 + .001 : ((8 + rnd(x, z * 3) * 9 | 0) + ((5 + rnd(z, x * 3) * 4 | 0) << 6) + .5) / 4096)); // divider trees: 5 to 9 m
   for (const m of MD) { // dividers: painted kerb stones, earth, clipped hedges, palms and lamps
     if (m.t) { const p = m.p, n = p.length, V = p.map(q => new Vector2(...q)); let s = 0; for (let k = 0; k < n; k++) { const a = p[k], b = p[(k + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; bar(a, b, .13, -.2, .36, 14, 0, 0, s, false); solid(a, b, .3); s += L; }
       if (ShapeUtils.isClockWise(V)) V.reverse(); for (const f of ShapeUtils.triangulateShape(V, [])) { const e = [f[0], f[2], f[1]].map(q => fur.v({ position: [V[q].x, h(X0 + V[q].x, Z0 + V[q].y) + .34, V[q].y], normal: [0, 127, 0], aUv: [V[q].x, V[q].y], aI: [0, 0, 15, 0] })); fur.i.push(...e); }
@@ -166,7 +175,8 @@ function build(dv, cx, cz, opt) {
   const cs = new Uint32Array(cN * cN + 1), ci = []; cells.forEach((l, i) => { for (const e of l) ci.push(e); cs[i + 1] = ci.length; });
 
   // --- roads: painter's-order ribbons (pavements, lanes, streets, avenues) that never z-fight each other
-  const road = new Buf({ position: 3, aR: 4, aJ: 1 }), deck = new Buf({ position: 3, normal: 3 }), elev = []; const lift = .07;
+  CX.fur = fur; furnish(CX, KT, AR, PA);
+  const deck = new Buf({ position: 3, normal: 3 }), elev = []; const lift = .07;
   const ribbon = (r, half, mode) => {
     const J0 = r.f & 4, J1 = r.f & 8, P = [], D = [0]; let prev = null;
     for (let k = 0; k < r.n; k++) { const x = r.p[k * 2], z = r.p[k * 2 + 1], y = r.y ? r.y[k] : null; if (prev) { const L = Math.hypot(x - prev[0], z - prev[1]), m = r.y ? 1 : Math.max(1, Math.ceil(L / 9)); for (let q = 1; q <= m; q++) { P.push([prev[0] + (x - prev[0]) * q / m, prev[1] + (z - prev[1]) * q / m, y]); D.push(D[D.length - 1] + L / m); } } else P.push([x, z, y]); prev = [x, z]; }
@@ -177,6 +187,7 @@ function build(dv, cx, cz, opt) {
     if (!mode) cap(P.length - 1, -1);
   };
   const flat = R.filter(r => !r.y), up = R.filter(r => r.y);
+  for (const p of PA) ribbon({ c: 10 + p.t, w: p.w, f: 0, n: p.p.length, p: p.p.flat(), y: null }, p.w / 2, 0);
   for (const r of flat) if (r.c < 8) ribbon(r, r.w / 2 + (r.c < 5 ? 4.6 : r.c < 7 ? 2.7 : 1.4), 2);
   for (const r of flat) if (r.c < 5) ribbon(r, r.w / 2 + 2, 1);
   for (const r of [...flat].sort((a, b) => (b.c > 7 ? -1 : b.c) - (a.c > 7 ? -1 : a.c))) ribbon(r, r.w / 2 + (r.c > 4 && r.c < 8 ? .4 : 0), 0);
