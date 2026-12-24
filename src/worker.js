@@ -14,6 +14,16 @@ class Buf { // growable vertex buffer
   quad(a, b, c, d) { this.i.push(a, b, c, a, c, d); }
   out(T) { const r = { index: new Uint32Array(this.i), attrs: {} }; for (const k in this.a) r.attrs[k] = { s: this.a[k].s, d: new (T[k] || Float32Array)(this.a[k].d) }; return r; }
 }
+// Which shader a surface needs (W painted walls, G glass, S other solid things, C anything with holes in it), and which part of the tile it is in:
+// the renderer then draws only the parts in view, and solid things stay on the phone GPU's fast path.
+const fam = (k, w) => k < 5.5 || k === 19 ? 0 : k === 13 || k === 18 ? 1 : (k === 6 && (w === 1 || w === 4 || w === 6)) || k === 7 || k === 8 || k === 10 || k === 16 || k === 17 || (k === 21 && w === 8) || (k === 23 && w < 1.5) || k === 24 ? 3 : 2;
+function split(o, S, n, lod = 1e12) { // -> index reordered into runs [family, start, count, count when far, x, y, z, radius]
+  const I = o.index, A = o.attrs.aI.d, P = o.attrs.position.d, m = I.length / 3, K = new Uint16Array(m), cnt = new Uint32Array(4 * n * n * 2 + 1), far = lod / 3;
+  for (let t = 0; t < m; t++) { const v = I[t * 3], cl = q => Math.min(n - 1, Math.max(0, q / S * n | 0)); K[t] = ((fam(A[v * 4 + 2], A[v * 4 + 3]) * n + cl(P[v * 3 + 2])) * n + cl(P[v * 3])) * 2 + (t >= far ? 1 : 0); cnt[K[t] + 1]++; }
+  for (let k = 1; k < cnt.length; k++) cnt[k] += cnt[k - 1]; const at = cnt.slice(), out = new Uint32Array(m * 3); for (let t = 0; t < m; t++) { const q = at[K[t]]++ * 3; out[q] = I[t * 3]; out[q + 1] = I[t * 3 + 1]; out[q + 2] = I[t * 3 + 2]; }
+  const L = []; for (let k = 0; k < 4 * n * n; k++) { const a = cnt[k * 2] * 3, b = cnt[k * 2 + 1] * 3, c = cnt[k * 2 + 2] * 3; if (c === a) continue; const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let q = a; q < c; q++) for (let e = 0; e < 3; e++) { const v = P[out[q] * 3 + e]; if (v < lo[e]) lo[e] = v; if (v > hi[e]) hi[e] = v; } L.push(k / n / n | 0, a, c - a, b - a, ...lo.map((v, e) => (v + hi[e]) / 2), Math.hypot(...lo.map((v, e) => hi[e] - v)) / 2); }
+  return { ...o, index: out, runs: new Float64Array(L) };
+}
 const rnd = (a, b) => { const t = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return t - Math.floor(t); };
 
 // Which Pune is this? [x, z, radius] in metres from Shaniwar Wada; styles follow street photos of each area.
@@ -239,14 +249,14 @@ function build(dv, cx, cz, opt) {
   function nearField() { // how close each patch of ground is to walls and roads: paves plots, grounds buildings
     const n = gn >> 1, a = new Float32Array(n * n), b = new Float32Array(n * n), out = new Uint8Array(n * n * 4); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const q = occ[j * 2 * gn + i * 2] | occ[j * 2 * gn + i * 2 + 1] | occ[(j * 2 + 1) * gn + i * 2] | occ[(j * 2 + 1) * gn + i * 2 + 1]; a[j * n + i] = q & 2 ? 1 : 0; b[j * n + i] = q & 1 ? 1 : 0; }
     const blur = (s, r) => { const t = new Float32Array(n * n), u = new Float32Array(n * n); for (let j = 0; j < n; j++) { let w = 0; for (let i = -r; i < n; i++) { w += (i + r < n ? s[j * n + i + r] : 0) - (i - r - 1 >= 0 ? s[j * n + i - r - 1] : 0); if (i >= 0) t[j * n + i] = w / (2 * r + 1); } } for (let i = 0; i < n; i++) { let w = 0; for (let j = -r; j < n; j++) { w += (j + r < n ? t[(j + r) * n + i] : 0) - (j - r - 1 >= 0 ? t[(j - r - 1) * n + i] : 0); if (j >= 0) u[j * n + i] = w / (2 * r + 1); } } return u; };
-    const A = blur(a, 4), C = blur(a, 1), D = blur(b, 2); for (let i = 0; i < n * n; i++) { out[i * 4] = A[i] * 255; out[i * 4 + 1] = C[i] * 255; out[i * 4 + 2] = D[i] * 255; out[i * 4 + 3] = 255; } return { n, d: out };
+    const A = blur(a, 4), C = blur(a, 1), D = blur(b, 1); for (let i = 0; i < n * n; i++) { out[i * 4] = A[i] * 255; out[i * 4 + 1] = C[i] * 255; out[i * 4 + 2] = D[i] * 255; out[i * 4 + 3] = 255; } return { n, d: out };
   }
   // --- water
   const wat = new Buf({ position: 3 }); for (const p of WT) { const V = p.map(q => new Vector2(q[0], q[1])); if (ShapeUtils.isClockWise(V)) V.reverse(); const b = wat.n; for (const v of V) wat.v({ position: [v.x, h(X0 + v.x, Z0 + v.y) + .25, v.y] }); for (const f of ShapeUtils.triangulateShape(V, [])) wat.i.push(b + f[0], b + f[2], b + f[1]); }
   const i8 = { normal: Int8Array, aI: Uint8Array };
   for (let i = 0; i < nt; i++) { const o = i * 4, s = trees[o + 3] | 0; if (s < 9) continue; const x = trees[o], z = trees[o + 2]; let b = 0; for (let q = 0; q < 9 && !b; q++) b = at(x + (q % 3 - 1) * 2.9, z + ((q / 3 | 0) - 1) * 2.9) & 7; if (b) trees[o + 1] -= 60; }
   const forest = new Float32Array(trees.length + extra.length); forest.set(trees); forest.set(extra, trees.length);
-  return { cx, cz, X0, Z0, ground: { index: new Uint32Array(G.i), attrs: { position: { s: 3, d: G.p }, uv: { s: 2, d: G.uv } } }, wall: { ...wall.out(i8), lod: lod || wall.i.length }, roof: { ...roof.out({}), lod: rlod || roof.i.length }, road: road.out({}), roadFlat: gi, deck: deck.out(i8), water: wat.out({}), fur: fur.out(i8), props: new Float32Array(props), wires: new Float32Array(wires), bal: bal.out(i8), near: nearField(), occ, gn, wild: nb < 90, trees: forest, signs, elev: new Float64Array(elev), E: new Float32Array(E), cs, ci: new Uint32Array(ci), cN, roads: R.filter(r => r.c < 8).map(r => ({ c: r.c, w: r.w, f: r.f, nm: r.nm, p: r.p, y: r.y })) };
+  return { cx, cz, X0, Z0, ground: { index: new Uint32Array(G.i), attrs: { position: { s: 3, d: G.p }, uv: { s: 2, d: G.uv }, normal: { s: 3, d: (() => { const o = new Int8Array(G.p.length), e = S / M.hg; for (let i = 0; i < o.length; i += 3) { const X = X0 + G.p[i], Z = Z0 + G.p[i + 2], a = h(X - e, Z) - h(X + e, Z), b = h(X, Z - e) - h(X, Z + e), l = Math.hypot(a, 2 * e, b); o[i] = a / l * 127; o[i + 1] = 2 * e / l * 127; o[i + 2] = b / l * 127; } return o; })() } } }, wall: split(wall.out(i8), S, 2, lod || undefined), roof: { ...roof.out({}), lod: rlod || roof.i.length }, road: road.out({}), roadFlat: gi, roadCourts: (() => { const t = road.a.aR.d, I = road.i; let k = 0; while (k < gi && t[I[k] * 4 + 3] >= 96) k += 3; return k; })(), deck: deck.out(i8), water: wat.out({}), fur: split(fur.out(i8), S, 4), props: new Float32Array(props), wires: new Float32Array(wires), bal: split(bal.out(i8), S, 4), near: nearField(), occ, gn, wild: nb < 90, trees: forest, signs, elev: new Float64Array(elev), E: new Float32Array(E), cs, ci: new Uint32Array(ci), cN, roads: R.filter(r => r.c < 8).map(r => ({ c: r.c, w: r.w, f: r.f, nm: r.nm, p: r.p, y: r.y })) };
 }
 const buffers = (o, s = new Set()) => { for (const v of Object.values(o)) { if (ArrayBuffer.isView(v)) s.add(v.buffer); else if (v && typeof v === 'object' && !Array.isArray(v)) buffers(v, s); } return s; };
 let ready, go; ready = new Promise(r => go = r);
