@@ -3,7 +3,7 @@ import bpy,sys,random,math,numpy as np,os
 TX,OUT,ONLY=sys.argv[1],sys.argv[2],[int(a) for a in sys.argv[3].split(',')];RES=int(sys.argv[4]) if len(sys.argv)>4 else 1024
 os.makedirs(OUT,exist_ok=True);B=3.2;N=4;SZ=B*N
 def reset():
-  bpy.ops.wm.read_factory_settings(use_empty=True);sc=bpy.context.scene;sc.render.engine='CYCLES';sc.cycles.samples=32;sc.render.threads_mode='FIXED';sc.render.threads=2;sc.cycles.use_denoising=False;sc.cycles.max_bounces=3
+  bpy.ops.wm.read_factory_settings(use_empty=True);sc=bpy.context.scene;sc.render.engine='CYCLES';sc.cycles.samples=20;sc.render.threads_mode='FIXED';sc.render.threads=2;sc.cycles.use_denoising=False;sc.cycles.max_bounces=3
   sc.render.resolution_x=sc.render.resolution_y=RES;sc.view_settings.view_transform='Raw';sc.render.film_transparent=False
   w=bpy.data.worlds.new('w');sc.world=w;w.use_nodes=True;w.node_tree.nodes['Background'].inputs[0].default_value=(1,1,1,1)
   c=bpy.data.cameras.new('c');c.type='ORTHO';c.ortho_scale=SZ;o=bpy.data.objects.new('c',c);o.location=(SZ/2,-30,SZ/2);o.rotation_euler=(math.pi/2,0,0);sc.collection.objects.link(o);sc.camera=o
@@ -42,6 +42,11 @@ class G:
     s.f+=[tuple(i+k for k in q) for q in((0,1,3,2),(4,6,7,5),(0,4,5,1),(2,3,7,6),(1,5,7,3),(0,2,6,4))]
     if m not in s.ms:s.ms.append(m)
     s.m+=[s.ms.index(m)]*6
+  def tub(s,cx,co,prof,m,n=14,sq=1.):   # turned shape: jars, urns, dress forms
+    i=len(s.v);s.v+=[(cx+math.cos(a*6.2832/n)*q,-(co+math.sin(a*6.2832/n)*q*sq),z) for z,q in prof for a in range(n)]
+    f=[(i+k*n+a,i+k*n+(a+1)%n,i+(k+1)*n+(a+1)%n,i+(k+1)*n+a) for k in range(len(prof)-1) for a in range(n)];s.f+=f
+    if m not in s.ms:s.ms.append(m)
+    s.m+=[s.ms.index(m)]*len(f)
   def emit(s,sc):
     me=bpy.data.meshes.new('f');me.from_pydata(s.v,[],s.f);me.polygons.foreach_set('material_index',s.m)
     for m in s.ms:me.materials.append(m)
@@ -53,7 +58,7 @@ def mats():
    glass=mat('glass',(.035,.045,.05),None,1,0,1,0),glassb=mat('glassb',(.05,.085,.11),None,1,0,1,.12),curt=mat('curt',(.42,.33,.24),None,1,0,.3,0),dark=mat('dark',(.018,.017,.016),None,1,0,.05,0),
    frame=mat('frame',(.55,.55,.54),None,1,0,.25,.2),wood=mat('wood',(.16,.075,.035),None,1,0,.12,.4),steel=mat('steel',(.32,.32,.33),None,1,0,.45,.25),black=mat('black',(.03,.03,.032),None,1,0,.2,.1),ac=mat('ac',(.68,.67,.63),None,1,0,.1,.4),
    brick=mat('brick',(.32,.14,.085),'Bricks008',.5,0,0,.45),tin=mat('tin',(.42,.45,.48),'CorrugatedSteel005',.45,.6,.3,.5),tinb=mat('tinb',(.07,.16,.3),'CorrugatedSteel005',.45,0,.3,.4),shut=mat('shut',(.33,.36,.38),None,1,0,.3,.4),acp=mat('acp',(.6,.61,.62),None,1,1,.35,.12),
-   c1=mat('c1',(.24,.08,.07),None,1,0,0,.12),c2=mat('c2',(.07,.13,.26),None,1,0,0,.12),c3=mat('c3',(.42,.35,.2),None,1,0,0,.12),c4=mat('c4',(.65,.64,.6),None,1,0,0,.12),c5=mat('c5',(.09,.2,.13),None,1,0,0,.12),trimc=mat('trimc',(.72,.36,.08),None,1,0,0,.5),stone=mat('stone',(.4,.375,.335),'Concrete034',.6,0,0,.55),stonew=mat('stonew',(.36,.31,.26),'Bricks008',.8,0,0,.5),greenw=mat('greenw',(.05,.13,.09),None,1,0,.1,.4),glassg=mat('glassg',(.11,.14,.145),None,1,0,.95,.1),char=mat('char',(.12,.125,.135),'Plaster002',.5,0,.05,.3,mix=.5),wallw=mat('wallw',(.8,.79,.76),'Plaster002',.35,0,0,.32,mix=.6),plant=mat('plant',(.04,.11,.02),None,1,0,0,.5),pvc=mat('pvc',(.5,.49,.45),None,1,0,.2,.4),lit=mat('lit',(.62,.55,.42),None,1,0,.1,0),blue=mat('blue',(.06,.15,.27),None,1,0,.2,.3))
+   c1=mat('c1',(.24,.08,.07),None,1,0,0,.12),c2=mat('c2',(.07,.13,.26),None,1,0,0,.12),c3=mat('c3',(.42,.35,.2),None,1,0,0,.12),c4=mat('c4',(.65,.64,.6),None,1,0,0,.12),c5=mat('c5',(.09,.2,.13),None,1,0,0,.12),trimc=mat('trimc',(.72,.36,.08),None,1,0,0,.5),stone=mat('stone',(.4,.375,.335),'Concrete034',.6,0,0,.55),stonew=mat('stonew',(.36,.31,.26),'Bricks008',.8,0,0,.5),greenw=mat('greenw',(.05,.13,.09),None,1,0,.1,.4),glassg=mat('glassg',(.11,.14,.145),None,1,0,.95,.1),char=mat('char',(.12,.125,.135),'Plaster002',.5,0,.05,.3,mix=.5),wallw=mat('wallw',(.8,.79,.76),'Plaster002',.35,0,0,.32,mix=.6),plant=mat('plant',(.04,.11,.02),None,1,0,0,.5),pvc=mat('pvc',(.5,.49,.45),None,1,0,.2,.4),lit=mat('lit',(.62,.55,.42),None,1,0,.1,0),cloth1=mat('cloth1',(.5,.2,.17),None,1,0,0,.1),cloth2=mat('cloth2',(.24,.33,.42),None,1,0,0,.1),cloth3=mat('cloth3',(.55,.5,.36),None,1,0,0,.1),cloth4=mat('cloth4',(.38,.15,.27),None,1,0,0,.1),cloth5=mat('cloth5',(.7,.68,.66),None,1,0,0,.1),jute=mat('jute',(.36,.27,.16),None,1,0,0,.4),skin=mat('skin',(.3,.17,.11),None,1,0,0,0),orng=mat('orng',(.7,.27,.03),None,1,0,.05,.1),lime=mat('lime',(.3,.45,.08),None,1,0,.05,.1),yel=mat('yel',(.75,.55,.06),None,1,0,.1,.1),tube=mat('tube',(1,1,1),None,1,0,0,0),frost=mat('frost',(.46,.5,.51),None,1,0,.6,.1),blue=mat('blue',(.06,.15,.27),None,1,0,.2,.3))
 def wallwith(g,x,z,holes,m,d=.25):   # wall cell with rectangular holes [(x0,x1,z0,z1)]
   xs=sorted({0,B,*[h[0] for h in holes],*[h[1] for h in holes]});zs=sorted({0,B,*[h[2] for h in holes],*[h[3] for h in holes]})
   for a,b in zip(xs,xs[1:]):
@@ -72,11 +77,11 @@ def window(g,m,x0,x1,z0,z1,R,o=-.16,pan=2,grill=.0,fr='frame'):
     if grill>.1:g.box(x0,x1,0,grill,z0-.03,z0,m['black']);g.box(x0,x1,0,grill,z1,z1+.03,m['steel'])
 def acunit(g,m,x,z):g.box(x,x+.8,.08,.4,z,z+.55,m['ac']);g.box(x+.12,x+.56,.4,.405,z+.06,z+.5,m['dark']);[g.box(x+.12,x+.56,.405,.41,z+.08+k*.07,z+.1+k*.07,m['ac']) for k in range(6)]
 def clothes(g,m,x0,x1,z,o,R):
-  x=x0+.1
-  while x<x1-.35:
-    w=R.uniform(.28,.6);h=R.uniform(.45,.95)
-    if R.random()<.8:g.box(x,min(x+w,x1),o,o+.02,z-h,z,m[R.choice(['c1','c2','c3','c4','c5','c4'])])
-    x+=w+R.uniform(.04,.2)
+  g.box(x0,x1,o-.006,o+.006,z-.006,z+.006,m['black']);x=x0+.06
+  while x<x1-.3:
+    w=R.uniform(.22,.62);h=R.uniform(.4,.95) if w<.45 else R.uniform(.7,1.05);w=min(w,x1-x);c=R.choice(['c1','c2','c3','c4','c5','c4','cloth1','cloth2','cloth3','cloth4','cloth5']);n=max(3,int(w/.075))
+    for k in range(n):q=math.sin(k*1.9+x*7)*.022;g.box(x+w*k/n,x+w*(k+1)/n,o-.012+q,o+q,z-h-R.uniform(0,.03),z,m[c])
+    x+=w+R.uniform(.03,.3)
 def balcony(g,m,x0,x1,z,R,out=.95,rail='wall',deep=1.1):
   # recess behind + projecting slab
   g.box(x0,x1,-deep-.1,-deep,z,z+B,m['wall2']);g.box(x0-.02,x0,-deep,0,z,z+B,m['wall2']);g.box(x1,x1+.02,-deep,0,z,z+B,m['wall2'])
@@ -95,6 +100,79 @@ def balcony(g,m,x0,x1,z,R,out=.95,rail='wall',deep=1.1):
     n=int((x1-x0)/.14)
     for k in range(n+1):x=x0+(x1-x0)*k/n;g.box(x-.009,x+.009,out-.05,out-.03,z+1,z+B-.14,m['black'])
     for k in range(5):zz=z+1+k*.48;g.box(x0,x1,out-.055,out-.03,zz-.012,zz+.012,m['black'])
+PK=['c1','c2','c3','c4','c5','lit','cloth1','cloth2','yel','orng','lime','c4','cloth5']
+def goods(g,m,x0,x1,o,z,hmax,R,wmin=.05,wmax=.13,keys=PK,dep=.2):
+  """a run of packets and boxes, in small groups of the same product, as shops stack them"""
+  x=x0
+  while x<x1-.03:
+    k=R.choice(keys);w=R.uniform(wmin,wmax);h=R.uniform(.5,1.)*hmax;n=R.randint(2,6)
+    for _ in range(n):
+      if x+w>x1:break
+      q=R.uniform(-.02,.02);g.box(x,x+w*.94,o-dep,o+q,z,z+h*R.uniform(.93,1),m[k])
+      if h>.12:g.box(x+w*.12,x+w*.82,o+q,o+q+.002,z+h*.45,z+h*.75,m[R.choice(['c4','yel','c1','lit'])])
+      x+=w
+    x+=R.uniform(0,.03)
+    if w<.005:break
+def shutter(g,m,x0,x1,z0,z1,o,c,ad=None):
+  n=int((z1-z0)/.075)
+  for k in range(n):
+    zz=z0+(z1-z0)*k/n;g.box(x0,x1,o,o+.012,zz,zz+.05,m[c]);g.box(x0,x1,o-.02,o,zz+.05,zz+.075,m[c])
+  g.box(x0,x1,o,o+.05,z0,z0+.09,m['steel']);[g.box(a-.03,a+.03,o,o+.06,z0,z1,m['steel']) for a in(x0,x1)];[g.box(a-.05,a+.05,o+.05,o+.08,z0+.16,z0+.2,m['black']) for a in(x0+.4,x1-.4)]
+def figure(g,m,x,o,z,c,R):   # mannequin in a kurta or saree
+  g.tub(x,o,[(z+1.36,.05),(z+1.45,.05),(z+1.5,.075),(z+1.6,.085),(z+1.68,.06),(z+1.71,.0)],m['skin']);g.tub(x,o,[(z+.1,.27),(z+.35,.24),(z+.7,.19),(z+.92,.165),(z+1.05,.125),(z+1.2,.155),(z+1.33,.17),(z+1.38,.12),(z+1.4,.05)],m[c],sq=.7)
+  [g.box(x-.15+q*.05,x-.105+q*.05,o+.1+.02*math.sin(q*2),o+.17,z+.45+q*.22,z+.72+q*.22,m['lit' if c!='c5' else 'yel']) for q in range(4)];[g.tub(x+q*.19,o,[(z+.75,.03),(z+1.05,.04),(z+1.32,.05)],m[c],8) for q in(-1,1)]
+def shop(g,m,x,z,k,R):
+  a,b=x+.17,x+B-.17;T=z+2.62
+  for p in(x,x+B-.17):g.box(p,p+.17,-.35,.06,z,z+B,m['wall2'])
+  g.box(x,x+B,-.35,.08,T,z+B,m['wall2']);g.box(a,b,-.35,.2,z,z+.13,m['stone'])
+  if k in(3,8,14):   # closed
+    shutter(g,m,a,b,z+.13,T,-.14,{3:'shut',8:'blue',14:'shut'}[k])
+    if k==14:g.box(a+.5,b-.5,-.125,-.12,z+.9,z+1.9,m['yel']);g.box(a+.6,b-.6,-.12,-.115,z+1.45,z+1.75,m['c1']);g.box(a+.6,b-.6,-.12,-.115,z+1.05,z+1.3,m['blue'])
+    if k==8:g.box(a+.2,a+.75,-.125,-.12,z+1.2,z+1.6,m['c4']);g.box(b-.7,b-.3,-.125,-.12,z+1.3,z+1.85,m['lit'])
+    return
+  g.box(a,b,-2.6,-2.55,z,T,m['lit']);[g.box(p,p+.03,-2.6,-.3,z,T,m['lit']) for p in(a,b-.03)];g.box(a,b,-2.6,-.3,z+.1,z+.14,m['trim']);g.box(a,b,-2.6,-.3,T-.04,T,m['lit']);g.box(a+.5,b-.5,-1.3,-1.24,T-.13,T-.09,m['tube'])
+  g.box(a,b,-.3,-.05,T-.24,T,m['steel'])                                           # rolled-up shutter box
+  sh=lambda n,o,h0,dz,keys=PK,wm=.05,wx=.13:[(g.box(a+.05,b-.05,o-.3,o+.02,z+h0+q*dz-.025,z+h0+q*dz,m['wood']),goods(g,m,a+.08,b-.08,o,z+h0+q*dz,dz*.78,R,wm,wx,keys)) for q in range(n)]
+  counter=lambda x0,x1,h,c,gl:(g.box(x0,x1,-.75,-.3,z+.13,z+h,m[c]),g.box(x0-.03,x1+.03,-.78,-.26,z+h,z+h+.04,m['steel']),gl and(goods(g,m,x0+.05,x1-.05,-.27,z+.35,.16,R,.06,.12),goods(g,m,x0+.05,x1-.05,-.27,z+.65,.16,R,.06,.12)))
+  if k in(0,9):      # kirana: strings of packets, sacks, jars, counter
+    sh(6,-2.2,.4,.37);counter(a+.7,b-.1,1.0,'greenw',1)
+    for q in range(9):
+      xx=a+.12+q*.3
+      if .9<xx-a<1.7:continue
+      c=R.choice(PK)
+      for r in range(R.randint(5,9)):g.box(xx,xx+.15,-.2,-.17,T-.4-r*.15,T-.27-r*.15,m[c if r%3 else R.choice(PK)])
+    for q in range(3):g.box(a+.02+q*.36,a+.35+q*.36,-.12+.0,.42,z,z+.5,m['jute']);g.box(a+.05+q*.36,a+.32+q*.36,-.08,.38,z+.5,z+.56,m[['c3','lit','cloth1'][q]])
+    for q in range(7):g.tub(a+.87+q*.22,-.55,[(z+1.04,.0),(z+1.04,.075),(z+1.23,.08),(z+1.27,.055)],m[R.choice(PK)]);g.tub(a+.87+q*.22,-.55,[(z+1.27,.065),(z+1.32,.065),(z+1.32,0)],m['c1'])
+  elif k in(1,12):   # chemist: white shelves full of small cartons, green cross
+    sh(8,-1.7,.35,.27,['c4','lit','cloth5','c4','cloth2','c5','cloth5','c1'],.04,.09);counter(a+.05,b-.65,1.05,'frost',1);[g.box(a+q*(b-a)/3-.02,a+q*(b-a)/3+.02,-1.72,-1.66,z+.2,T,m['c4']) for q in(1,2)];g.box(b-.5,b-.1,-.05,.02,z+1.95,z+2.05,m['c5']);g.box(b-.35,b-.25,-.05,.02,z+1.8,z+2.2,m['c5'])
+  elif k in(2,11):   # cloth shop: folded sarees, mannequins, hanging kurtas
+    sh(7,-2.1,.4,.31,['cloth1','cloth2','cloth3','cloth4','c1','c2','yel','cloth5','orng','c5'],.22,.34)
+    for q,c in((.35,'cloth4'),(1.0,'c5'),(b-a-.35,'cloth1')):figure(g,m,a+q,-.45,z+.13,c,R)
+    clothes(g,m,a+1.3,b-.55,T-.3,-.35,R)
+  elif k==4:         # mobile shop: glass front, bright posters
+    sh(5,-1.6,.6,.4,['c4','c2','lit','c4','black'],.07,.12);counter(a+.1,b-.7,1.0,'frost',1);[g.box(a+.1+q*.55,a+.55+q*.55,-1.0,-.98,T-.75,T-.2,m[['c2','orng','c1','c4','blue'][q]]) for q in range(5)];[g.box(a+.16+q*.55,a+.36+q*.55,-.98,-.97,T-.7,T-.3,m['black']) for q in range(5)]
+  elif k in(5,):     # salon or clinic: frosted glass door and film
+    g.box(a,b,-.22,-.2,z+.13,T-.24,m['glassg']);g.box(a,b,-.2,-.195,z+.7,z+1.5,m['frost']);[g.box(q-.025,q+.025,-.22,-.15,z+.13,T-.24,m['steel']) for q in(a+.02,a+1.0,a+1.95,b-.02)];g.box(a+1.8,a+1.84,-.15,-.08,z+.9,z+1.4,m['steel']);g.box(a+.12,a+.8,-.194,-.19,z+1.6,z+2.2,m['c4']);g.box(a+.2,a+.7,-.19,-.188,z+1.7,z+2.05,m['cloth4'])
+  elif k in(6,13):   # chai and snacks: steel counter, urn, jars, menu board
+    g.box(a,b,-2.3,-2.28,z+.9,z+1.9,m['orng' if k==6 else 'cloth3']);[g.box(a+.15,a+1.2,-2.28,-2.27,z+1.72-q*.1,z+1.75-q*.1,m['c4']) for q in range(8)];g.box(a,a+2.0,-.5,.12,z,z+.9,m['steel']);g.box(a-.0,a+2.05,-.55,.16,z+.9,z+.94,m['steel'])
+    g.tub(a+.33,-.18,[(z+.94,.15),(z+1.2,.17),(z+1.3,.12),(z+1.36,.05),(z+1.4,0)],m['steel']);g.box(a+.6,a+.95,-.35,0,z+.94,z+1.04,m['black']);[g.tub(a+1.12+q*.17,-.22,[(z+.94,.0),(z+.94,.07),(z+1.14,.07),(z+1.17,.05),(z+1.22,.05),(z+1.22,0)],m[['yel','c3','cloth1','orng','lit'][q]]) for q in range(5)];[g.box(b-.65+q*.32,b-.4+q*.32,.0,.25,z,z+.42,m['c1' if q else 'blue']) for q in range(2)];sh(2,-2.1,2.0,.25)
+  elif k==7:         # hardware and paint: buckets, pipes, coils
+    sh(5,-2.0,.4,.42,['c4','steel','c1','c2','yel','c5'],.14,.24);[g.box(a+.05+q*.05,a+.085+q*.05,-.4,-.36,z+.13,z+2.3,m[['pvc','steel','blue'][q%3]]) for q in range(9)]
+    for r in range(3):[g.box(b-1.0+q*.32,b-.72+q*.32,-.4,-.1,z+.13+r*.3,z+.41+r*.3,m[['c4','yel','c1','c2','lime'][(q+r*2)%5]]) for q in range(3)]
+  elif k==10:        # fruit and vegetables on sloping crates
+    sh(3,-2.2,1.2,.45);g.box(a,b,-1.6,-1.55,z,z+1.2,m['jute'])
+    for r in range(4):
+      zz=z+.3+r*.2;o=.35-r*.28;g.box(a,b,o-.28,o,zz-.12,zz,m['wood'])
+      for q in range(6):
+        c=['orng','lime','c1','yel','c5','cloth4'][(q+r*2)%6];xx=a+q*.475+.02
+        for u in range(5):
+          for v in range(2):g.tub(xx+u*.085+.04+v*.03,o-.17+v*.1,[(zz-.01,.03),(zz+.03+v*.0,.045),(zz+.065,.035),(zz+.08,0)],m[c],8)
+  else:              # 15: office or bank, aluminium glazing and blinds
+    g.box(a,b,-.2,-.18,z+.13,T-.24,m['glass']);[g.box(q-.03,q+.03,-.2,-.12,z+.13,T-.24,m['c4']) for q in(a+.03,a+.95,a+1.9,b-.03)];g.box(a,b,-.2,-.12,z+2.0,z+2.06,m['c4']);g.box(a+1.0,a+1.85,-.178,-.175,z+1.0,z+1.35,m['c2']);[g.box(a+.05,a+.9,-.179,-.176,z+.6+q*.07,z+.64+q*.07,m['lit']) for q in range(19)]
+  if k in(0,2,6,10,13):  # cloth or tin awning
+    c={0:'cloth2',2:'cloth1',6:'c1',10:'cloth3',13:'c5'}[k]
+    for q in range(6):g.box(x+.04,x+B-.04,.1+q*.17,.28+q*.17,z+2.64-q*.045,z+2.7-q*.045,m[c])
+    [g.box(x+.04+q*.195,x+.22+q*.195,1.1,1.115,z+2.27,z+2.45,m[c if q%2 else 'lit']) for q in range(16)]
 def build(i,g,m,R):
   for f in range(N):
     z=f*B
@@ -127,19 +205,7 @@ def build(i,g,m,R):
         if f==2 and b%2==0:g.box(x+.3,x+B-.3,0,.03,z+.8,z+1.9,m['glassb']);[g.box(x+.3+k*.52,x+.34+k*.52,.03,.06,z+.8,z+1.9,m['steel']) for k in range(6)]
       if i==5:  # small brick / tin dwelling
         k=(b*2+f)%4;mm=[m['brick'],m['wall'],m['blue'],m['wall']][k] if k!=2 else m['tinb'];wallwith(g,x,z,[(.35,1.25,0,2.05),(1.8,2.7,.95,1.95)],mm,.18);g.box(x+.35,x+1.25,-.16,-.1,z,z+2.05,R.choice([m['wood'],m['blue'],m['dark']]));window(g,m,x+1.8,x+2.7,z+.95,z+1.95,R,pan=2,grill=.02,fr='wood');g.box(x,x+B,0,.75,z+2.5,z+2.54,m['tin'])
-      if i==6:  # ground-floor shops (one storey, repeated with variation)
-        g.box(x,x+.18,-.3,.05,z,z+B,m['wall2']);g.box(x+B-.18,x+B,-.3,.05,z,z+B,m['wall2']);g.box(x,x+B,-.3,.1,z+2.75,z+B,m['wall2'])
-        r=(b*3+f*5+1)%6
-        if r in(0,3):
-          for k in range(26):g.box(x+.18,x+B-.18,-.12,-.09+(k%2)*.03,z+k*.106,z+k*.106+.1,m['blue'] if r else m['shut'])
-        else:
-          g.box(x+.18,x+B-.18,-2.2,-2.1,z,z+2.75,m['lit']);g.box(x+.18,x+B-.18,-2.2,.3,z,z+.12,m['trim'])
-          for s in range(5):
-            zz=z+.45+s*.45;g.box(x+.2,x+B-.2,-2.1,-1.7,zz,zz+.04,m['wood']);xx=x+.25
-            while xx<x+B-.4:w=R.uniform(.08,.3);g.box(xx,xx+w,-2.05,-1.72,zz+.04,zz+.04+R.uniform(.12,.36),m[R.choice(['c1','c2','c3','c4','c5','lit','c4'])]);xx+=w+.02
-          if r in(1,5):g.box(x+.3,x+B-.9,-.6,-.1,z+.12,z+1.05,m['glassb']);g.box(x+.3,x+B-.9,-.65,-.05,z+1.05,z+1.1,m['steel'])
-          if r==2:g.box(x+.18,x+B-.18,-.15,-.12,z+.12,z+2.75,m['glass']);[g.box(x+q,x+q+.05,-.12,-.06,z,z+2.75,m['steel']) for q in(.18,1.1,2.05,2.95)]
-        if r in(1,2,4):g.box(x+.05,x+B-.05,.1,.95,z+2.62,z+2.66,m[['c2','c5','c1'][r%3]]);g.box(x+.05,x+B-.05,.93,.95,z+2.4,z+2.64,m[['c2','c5','c1'][r%3]])
+      if i==6:shop(g,m,x,z,(b+f*4),R)
       if i==7:  # old wada: timber + plaster
         wallwith(g,x,z,[(.75,2.45,.35,2.35)],m['wall']);g.box(x+.75,x+2.45,-.2,-.15,z+.35,z+2.35,m['wood']);op=R.random()<.45
         for k in range(4):
@@ -216,7 +282,9 @@ for i in ONLY:
       for k,v in p_.channels.items():C[(nm+'.'+k) if nm and nm not in k else k]=v.pixels
   if not i or len(ONLY)==1:print(sorted(C),flush=True)
   P=lambda n,c:C[next(k for k in C if n.lower() in k.lower() and k.endswith('.'+c))]
-  col=np.stack([P('Diffuse Color',c) for c in'RGB'],-1);ao=P('Ambient Occlusion','R');nr=np.stack([P('Normal',c) for c in'XYZ'],-1);z=30-P('Depth','Z' if any('Depth.Z' in k for k in C) else 'V')
+  col=np.stack([P('Diffuse Color',c) for c in'RGB'],-1);ao=P('Ambient Occlusion','R');nr=np.stack([P('Normal',c) for c in'XYZ'],-1);z=np.maximum(30-P('Depth','Z' if any('Depth.Z' in k for k in C) else 'V'),-3)
   tint=next(v for k,v in C.items() if 'tint' in k);gl=next(v for k,v in C.items() if 'gloss' in k);dep=30-z
-  o=-(dep-30);np.savez_compressed(f'{OUT}/f{i}.npz',col=col.astype('f2'),ao=ao.astype('f2'),nx=nr[...,0].astype('f2'),ny=nr[...,2].astype('f2'),h=z.astype('f2'),tint=tint.astype('f2'),gl=gl.astype('f2'))
+  o=-(dep-30)
+  if i==6:col=col*np.where(z<-.25,np.exp((z+.25)*.62),1.)[...,None]   # shops are dim caves next to a sunlit street
+  np.savez_compressed(f'{OUT}/f{i}.npz',col=col.astype('f2'),ao=ao.astype('f2'),nx=nr[...,0].astype('f2'),ny=nr[...,2].astype('f2'),h=z.astype('f2'),tint=tint.astype('f2'),gl=gl.astype('f2'))
   print(i,'ok h',z.min(),z.max(),'col',col.mean(),'ao',ao.mean(),flush=True)

@@ -45,7 +45,7 @@ sheet('mud',lambda u,v:((u*2-1)*.062,.60+math.sin(v*1.75-.35)*.262,RR+math.cos(v
 box('platebk',(0,.905,.545),(.215,.012,.13),BL,'body',(-.16,0,0));box('plate',(0,.914,.545),(.2,.006,.115),PL,'body',(-.16,0,0),0);box('platear',(0,.83,.60),(.07,.17,.022),BL,'body',(-.35,0,0))
 def text(s,loc,rot,size,g):
   c=bpy.data.curves.new('t','FONT');c.body=s;c.size=size;c.align_x='CENTER';c.align_y='CENTER';c.resolution_u=1;c.offset=.0012;o=bpy.data.objects.new('t',c);bpy.context.collection.objects.link(o);c.materials.append(TX);o.location=loc;o.rotation_euler=rot;grp.setdefault(g,[]).append(o)
-if HI:text('MH 12',(0,.9225,.572),(math.pi/2-.16,0,math.pi),.055,'body');text('PUNE',(0,.9142,.520),(math.pi/2-.16,0,math.pi),.055,'body')
+if HI:text('MH 12',(0,.9215,.572),(math.pi/2+.16,0,math.pi),.055,'body');text('PUNE',(0,.9132,.520),(math.pi/2+.16,0,math.pi),.055,'body')
 # --- engine, CVT cover, exhaust, stand, shock
 loft('cvt',[(.13,.018,.19,.31),(.2,.03,.165,.335),(.36,.032,.17,.315),(.55,.034,.145,.30),(.66,.03,.15,.285),(.71,.016,.18,.26)],AL,'body',18 if HI else 8,16 if HI else 6,3,x=.105);loft('cvtb',[(.22,.012,.2,.3),(.4,.014,.2,.285),(.6,.012,.18,.265)],GR,'body',14 if HI else 6,8 if HI else 3,3,x=.136)
 loft('block',[(.12,.07,.2,.36),(.3,.08,.18,.40),(.46,.07,.2,.36)],GR,'body',12,6 if HI else 3,5)

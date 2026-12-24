@@ -7,6 +7,6 @@ City-wide backdrop: contains modified Copernicus Sentinel data 2026.
 Close-up satellite imagery: Esri World Imagery (Esri, Vantor, Earthstar Geographics and the GIS User Community), streamed at runtime.
 
 People: Microsoft Rocketbox Avatar Library, MIT.
-Trees, plants, sky and ground surfaces: Poly Haven, CC0. False ashoka and palms modelled for this project.
+Trees, plants, sky, plaster and ground surfaces: Poly Haven, CC0. False ashoka and palms modelled for this project.
 Scooter, motorcycle, auto-rickshaw, cars, buses and street furniture: modelled for this project.
 Rendering: three.js (MIT), postprocessing (Zlib), n8ao (CC0).

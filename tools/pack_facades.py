@@ -10,4 +10,4 @@ for i in range(12):
   y,x=(i//4)*R,(i%4)*R;A[y:y+R,x:x+R]=f(a);N[y:y+R,x:x+R]=f(n)
 # rgb and mask stored as separate opaque images: browsers premultiply alpha and would corrupt data channels
 q=lambda a,n,**k:Image.fromarray(a).save(f'{OUT}/{n}.webp',**k)
-q(A[...,:3],'fac_col',quality=88);q(np.dstack([A[...,3],N[...,3],N[...,2]]),'fac_msk',quality=85);q(np.dstack([N[...,0],N[...,1],N[...,2]]),'fac_nrm',quality=90)
+q(A[...,:3],'fac_col',quality=84);h_=lambda a:np.asarray(Image.fromarray(a).resize((4096,3072),Image.LANCZOS));q(h_(np.dstack([A[...,3],N[...,3],N[...,2]])),'fac_msk',quality=85);q(h_(np.dstack([N[...,0],N[...,1],N[...,2]])),'fac_nrm',quality=90)

@@ -36,7 +36,7 @@ The buttons at the top right get you off the scooter, change the camera, put you
 
 ## Rebuild the map data
 
-`tools/` holds the Python and Blender scripts that made everything in `public/`. `common.py` sets the area, `rasters.py` prepares heights, terrain and greenness, and `bake.py <data folder> public` writes the map tiles. `phone_textures.py` makes the lighter textures phones load. The source data is not in this repository.
+`tools/` holds the Python and Blender scripts that made everything in `public/`. `common.py` sets the area, `rasters.py` prepares heights, terrain and greenness, and `bake.py <data folder> public` writes the map tiles. `trees3d.py` and `pack_trees3d.py` turn plant scans into the close-up trees, `cars.py` builds the cars, `facades.py` renders the building fronts and shops. `phone_textures.py` makes the lighter textures phones load. The source data is not in this repository.
 
 ## Credits and licences
 
