@@ -14,7 +14,7 @@ export class World {
     const M = this.M = await (await fetch('meta.json')).json(); onp(.1);
     const d = new Uint8Array(await gunzip('height.bin')), n = d.length >> 1, W = this.W = M.nx * M.hg + 1, H = this.H = new Float32Array(n), up = new Int32Array(W); // 2-D delta coded decimetres
     for (let k = 0, i = 0, l = 0; k < n; k++) { l += (d[k] | d[k + n] << 8) << 16 >> 16; H[k] = (up[i] += l) / 10 + M.base; if (++i === W) i = l = 0; } onp(.2);
-    this.base = await createImageBitmap(await (await fetch('t/base.webp')).blob()); onp(.4);
+    this.base = await createImageBitmap(await (await fetch('t/base.webp?v=' + __VT)).blob()); onp(.4);
     const z = this.Q.hi ? '' : '_s', t = (f, s = true) => tex('t/' + f + (f === 'grass' ? '' : z) + '.webp', s, true, this.an); this.det = { asphalt: t('asphalt'), asphaltN: t('asphalt_n', false), paver: t('paver'), paverN: t('paver_n', false), dirt: t('dirt'), dirtN: t('dirt_n', false), grass: t('grass'), walls: (() => { const b = atob(M.wc), d = new Uint8Array(1024); for (let i = 0; i < 256; i++) { for (let k = 0; k < 3; k++) d[i * 4 + k] = b.charCodeAt(i * 3 + k); d[i * 4 + 3] = 255; } const t = new T.DataTexture(d, 256, 1); t.needsUpdate = true; return t; })(), signs: tex('t/signs' + z + '.webp', true, false, this.an), conc: t('conc'), plaster: t('plaster'), plasterN: t('plaster_n', false) };
     const tc = tex(this.Q.hi ? 't/tree_col_hi.webp' : 't/tree_col_s.webp', true, false), tn = tex(`t/tree_nrm${this.Q.hi ? '' : '_s'}.webp`, false, false); tc.premultiplyAlpha = false; tc.anisotropy = tn.anisotropy = 4;
     this.mat = { wall: await facade(this.Q.hi, this.det), road: roadMat(this.det), roadUp: roadMat(this.det, true), deck: deckMat(this.det), water: waterMat(), tree: treeMats(tc, tn) }; onp(.6);
@@ -48,7 +48,7 @@ export class World {
     const [ci, cj] = this.key(x, z), R = this.Q.radius, M = this.M; let missing = 0; this.cx = x; this.cz = z;
     const want = []; for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const a = ci + i, b = cj + j; if (a < 0 || b < 0 || a >= M.nx || b >= M.ny) continue; const d = Math.hypot(M.x0 + (a + .5) * M.s - x, M.z0 + (b + .5) * M.s - z); if (d < (R + .35) * M.s) want.push([d, a, b]); }
     want.sort((p, q) => p[0] - q[0]);
-    for (const [d, a, b] of want) { const k = a + '_' + b; if (!this.chunks.has(k) && !this.none.has(k)) { missing++; if (!this.pending.has(k) && this.pending.size < this.workers.length * 2) { this.pending.set(k, 1); const id = this.id++; this.workers[id % this.workers.length].postMessage({ id, cx: a, cz: b, url: new URL(`c/${a}_${b}.bin`, location.href).href, opt: { props: this.Q.props, park: 1 } }); } } }
+    for (const [d, a, b] of want) { const k = a + '_' + b; if (!this.chunks.has(k) && !this.none.has(k)) { missing++; if (!this.pending.has(k) && this.pending.size < this.workers.length * 2) { this.pending.set(k, 1); const id = this.id++; this.workers[id % this.workers.length].postMessage({ id, cx: a, cz: b, url: new URL(`c/${a}_${b}.bin?v=${__VC}`, location.href).href, opt: { props: this.Q.props, park: 1 } }); } } }
     for (const [k, c] of this.chunks) {
       if (Math.max(Math.abs(c.cx - ci), Math.abs(c.cz - cj)) > R + 1) { this.drop(k, c); continue; }
       const dx = Math.max(c.X0 - x, 0, x - c.X0 - M.s), dz = Math.max(c.Z0 - z, 0, z - c.Z0 - M.s), d = Math.hypot(dx, dz), near = d < this.Q.lod; c.d = d;

@@ -13,7 +13,7 @@ const DITHER = 'float cl=smoothstep(3.4,1.4,length(vFogW));if(cl>0.&&fract(52.98
 const nrm = f => [['#include <normal_fragment_begin>', f + 'vec3 nonPerturbedNormal=normal;'], ['#include <normal_fragment_maps>', '']];
 
 export async function nearTrees(scene, Q, an) {
-  const s = Q.hi ? '' : '_s', b = await new Response((await fetch('m/trees.bin')).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), hl = new Uint32Array(b, 0, 1)[0], M = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, hl))), base = 4 + hl;
+  const s = Q.hi ? '' : '_s', b = await new Response((await fetch('m/trees.bin?v=' + __VM)).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), hl = new Uint32Array(b, 0, 1)[0], M = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, hl))), base = 4 + hl;
   const leafT = tex(`t/leaf${s}.webp`, true, false, an), barkT = tex(`t/bark${s}.webp`, true, false, an); leafT.premultiplyAlpha = false;
   const u = { tL: { value: leafT }, tB: { value: barkT }, uNear: U.near, uCell: { value: Q.hi ? 512 : 256 } }, N = Q.nearN, keep = Q.cards, sets = M.map(() => ({ aT: new Float32Array(N * 4), aO: new Float32Array(N * 2), n: 0, geo: [], a: [] }));
   const inst = (g, S) => { const a = new T.InstancedBufferAttribute(S.aT, 4), o = new T.InstancedBufferAttribute(S.aO, 2); a.setUsage(T.DynamicDrawUsage); o.setUsage(T.DynamicDrawUsage); g.setAttribute('aT', a); g.setAttribute('aO', o); g.instanceCount = 0; S.geo.push(g); S.a.push(a, o); };

@@ -1,7 +1,7 @@
 import * as T from 'three';
 export const U = { sun: { value: new T.Vector3() }, time: { value: 0 }, near: { value: 0 }, eye: { value: new T.Vector3() }, hazeSun: { value: new T.Color() }, holeR: { value: 1000 }, holeC: { value: new T.Vector2() } };
 const L = new T.TextureLoader();
-export const tex = (u, srgb = true, rep = true, an = 8) => { const t = L.load(u); if (srgb) t.colorSpace = T.SRGBColorSpace; if (rep) t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = an; return t; };
+export const tex = (u, srgb = true, rep = true, an = 8) => { const t = L.load(u + '?v=' + __VT); if (srgb) t.colorSpace = T.SRGBColorSpace; if (rep) t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = an; return t; };
 const NOISE = `float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}float fbm(vec2 p){return vn(p)*.5+vn(p*2.1+7.)*.3+vn(p*4.3+3.)*.2;}`;
 // Aerial perspective: warm toward the sun, blue-grey away from it, thinner with altitude.
 T.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth; varying vec3 vFogW;\n#endif';
@@ -21,7 +21,7 @@ T.ShaderChunk.opaque_fragment += '\nif(!(dot(abs(gl_FragColor),vec4(1.))<1e5))gl
 export const plain = m => patch(m, 'plain' + (m.type));
 
 async function array(url, n, size, srgb, r) { // atlas -> texture array so tiles repeat and mip cleanly
-  const i = await createImageBitmap(await (await fetch(url)).blob(), { colorSpaceConversion: 'none' }), s = i.width / 4, c = new OffscreenCanvas(size, size), g = c.getContext('2d', { willReadFrequently: true }), d = new Uint8Array(size * size * 4 * n);
+  const i = await createImageBitmap(await (await fetch(url + '?v=' + __VT)).blob(), { colorSpaceConversion: 'none' }), s = i.width / 4, c = new OffscreenCanvas(size, size), g = c.getContext('2d', { willReadFrequently: true }), d = new Uint8Array(size * size * 4 * n);
   for (let k = 0; k < n; k++) { g.drawImage(i, (k % 4) * s, (k / 4 | 0) * s, s, s, 0, 0, size, size); const p = g.getImageData(0, 0, size, size).data; for (let y = 0; y < size; y++) d.set(p.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), (k * size * size + y * size) * 4); }
   const t = new T.DataArrayTexture(d, size, size, n); t.wrapS = t.wrapT = T.RepeatWrapping; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; if (srgb) t.colorSpace = T.SRGBColorSpace; t.needsUpdate = true; i.close(); return t;
 }

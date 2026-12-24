@@ -4,7 +4,7 @@ import { patch, tex } from './materials.js';
 export const CARC = [0xf3f3f0, 0xf3f3f0, 0xf3f3f0, 0xf3f3f0, 0xb4b7ba, 0xb4b7ba, 0x6c7074, 0x2b2d31, 0x101113, 0x86151a, 0x1d3566, 0x5a4636, 0xb9ab8f].map(c => new T.Color(c));
 export const pick = u => u < .4 ? 0 : u < .62 ? 1 : u < .86 ? 2 : 3;
 export async function loadCars(Q, an) {
-  const s = Q.hi ? '' : '_s', b = await new Response((await fetch('m/cars.bin')).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), hl = new Uint32Array(b, 0, 1)[0], H = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, hl))), B = 4 + hl;
+  const s = Q.hi ? '' : '_s', b = await new Response((await fetch('m/cars.bin?v=' + __VM)).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), hl = new Uint32Array(b, 0, 1)[0], H = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, hl))), B = 4 + hl;
   const geo = l => { const g = new T.BufferGeometry(), A = (C, [o, n], k, nm) => g.setAttribute(nm, new T.BufferAttribute(new C(b, B + o, n), k, true)); const q = new Int16Array(b, B + l.p[0], l.p[1]), f = new Float32Array(l.p[1]); for (let i = 0; i < f.length; i++) f[i] = q[i] * 2.5 / 32767; g.setAttribute('position', new T.BufferAttribute(f, 3)); A(Int8Array, l.n, 3, 'normal'); A(Uint16Array, l.t, 2, 'uv'); g.setIndex(new T.BufferAttribute(new Uint16Array(b, B + l.i[0], l.i[1]), 1)); return g; };
   const t = (n, c) => tex(`t/car_${n}${s}.webp`, c, false, an), M = Q.hi ? T.MeshPhysicalMaterial : T.MeshStandardMaterial;
   const mat = patch(new M({ map: t('col', true), normalMap: t('nrm', false), roughness: 1, metalness: 0, envMapIntensity: .85, ...(Q.hi ? { clearcoat: 1, clearcoatRoughness: .04 } : {}) }), 'car' + Q.hi, [], [
