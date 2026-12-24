@@ -1,0 +1,12 @@
+DRIVE PUNE: DATA AND ASSET CREDITS
+
+Map data: (c) OpenStreetMap contributors and Overture Maps Foundation, ODbL 1.0. https://www.openstreetmap.org/copyright  https://overturemaps.org
+Building heights: Google Open Buildings 2.5D Temporal Dataset, CC BY 4.0.
+Elevation: produced using Copernicus WorldDEM-30 (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved. Modified: building height removed.
+City-wide backdrop: contains modified Copernicus Sentinel data 2026.
+Close-up satellite imagery: Esri World Imagery (Esri, Vantor, Earthstar Geographics and the GIS User Community), streamed at runtime.
+
+People: Microsoft Rocketbox Avatar Library, MIT.
+Trees, plants, sky and ground surfaces: Poly Haven, CC0. False ashoka and palms modelled for this project.
+Scooter, motorcycle, auto-rickshaw, cars, buses and street furniture: modelled for this project.
+Rendering: three.js (MIT), postprocessing (Zlib), n8ao (CC0).
